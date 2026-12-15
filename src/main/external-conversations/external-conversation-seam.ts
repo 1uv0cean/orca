@@ -22,7 +22,7 @@ import {
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
-import { GoneChats } from './external-conversation-gone-chats'
+import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { conversationWorkerActivities } from './external-conversation-workers'
@@ -78,6 +78,7 @@ export class ExternalConversationSeam {
         if (linkedTo === worktreeId && !findLink(this.deps.store, key)) {
           this.linked.delete(id)
           this.chain.cancel(id, 'agent_not_reachable')
+          this.deps.onUnlinked?.(unlinkedOf(key))
         }
       }
     })
@@ -141,20 +142,13 @@ export class ExternalConversationSeam {
   }
 
   /** The single connector delivery the chat's running turn answers, if any. */
-  turnAnswerDeliveryId(chats: ConversationChatHost | undefined, sessionId: string) {
-    return runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
-  }
-
+  turnAnswerDeliveryId = (chats: ConversationChatHost | undefined, sessionId: string) =>
+    runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
-
-  private turnFacts(chats: ConversationChatHost | undefined) {
-    return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
-  }
-
-  /** Null unless a watch runs (replies need the connector) and the chat is linked. */
-  replyTarget(paneKey: string): ReturnType<ConversationEvents['replyTarget']> {
-    return this.events?.replyTarget(paneKey) ?? null
-  }
+  private turnFacts = (chats: ConversationChatHost | undefined) =>
+    chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
+  replyTarget = (paneKey: string): ReturnType<ConversationEvents['replyTarget']> =>
+    this.events?.replyTarget(paneKey) ?? null
 
   /** A snapshot of every linked conversation first, then its events; returns the release. */
   watch(host: ExternalConversationHost, listener: ConversationWatchListener): () => void {
@@ -189,9 +183,8 @@ export class ExternalConversationSeam {
   }
 
   /** A turn end held for the owner's Slack posts, told now; false while nothing watches. */
-  tellTurnEnd(event: Parameters<ConversationEvents['tell']>[0]): boolean {
-    return this.events?.tell(event) ?? false
-  }
+  tellTurnEnd = (event: Parameters<ConversationEvents['tell']>[0]): boolean =>
+    this.events?.tell(event) ?? false
 
   /** A bot's conversation is a native chat, which starts whether or not status hooks are on. */
   async start(
@@ -274,7 +267,9 @@ export class ExternalConversationSeam {
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
+    const dropped = unlinkedByRelink(this.deps.store, key, chat)
     const written = writeChatLink(this.deps.store, key, chat, text)
+    dropped.forEach((d) => this.deps.onUnlinked?.(d))
     const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
     if (linked) {
       this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
@@ -300,6 +295,7 @@ export class ExternalConversationSeam {
   private unlinked(dropped: LinkedConversation): void {
     this.linked.delete(conversationId(dropped.link))
     this.events?.unlinked(dropped)
+    this.deps.onUnlinked?.(unlinkedOf(dropped.link, dropped.link.bot))
     this.deps.onLinked?.()
   }
 
