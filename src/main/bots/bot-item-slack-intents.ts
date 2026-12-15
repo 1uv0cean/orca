@@ -13,8 +13,6 @@ import {
   type BotItemSlackOrigin
 } from './bot-item-slack-origin'
 
-export * from './bot-item-slack-origin'
-
 type Reason = ConnectorItemAskTerminalReason
 const REASONS = new Set<string>(['answered', 'continue_in_orca', 'done', 'canceled', 'moved_on'])
 const DDL = `CREATE TABLE IF NOT EXISTS item_slack_intents (
@@ -24,7 +22,8 @@ const DDL = `CREATE TABLE IF NOT EXISTS item_slack_intents (
   terminal_reason TEXT CHECK(terminal_reason IS NULL OR terminal_reason IN ('answered', 'continue_in_orca', 'done', 'canceled', 'moved_on')),
   acked_revision INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (item_uid, cycle)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS idx_item_slack_intents_dirty ON item_slack_intents(item_uid, cycle) WHERE item_uid != '' AND revision > acked_revision;`
+CREATE INDEX IF NOT EXISTS idx_item_slack_intents_dirty ON item_slack_intents(item_uid, cycle) WHERE item_uid != '' AND revision > acked_revision;
+CREATE INDEX IF NOT EXISTS idx_item_slack_intents_open ON item_slack_intents(item_uid, cycle) WHERE item_uid != '' AND state = 'open';`
 const COLS =
   '(item_uid, cycle, account_id, host_id, bot_id, root_chat_id, source, external_id, state, desired_event, revision, terminal_reason, acked_revision, updated_at)'
 const CP_UPSERT = `INSERT INTO item_slack_intents ${COLS} VALUES ('', 0, '', '', '', '', 'slack', '', 'terminal', ?, 0, NULL, 0, ?) ON CONFLICT(item_uid, cycle) DO UPDATE SET desired_event = MAX(item_slack_intents.desired_event, excluded.desired_event), updated_at = excluded.updated_at`
@@ -153,7 +152,6 @@ const isEligibleQuestion = (e: BotItemEventRecord, o: BotItemSlackOrigin): boole
 
 function applyItemAction(
   db: SyncDatabase,
-  item: BotItemRecord | null,
   events: readonly BotItemEventRecord[],
   enabled: boolean,
   now: number
@@ -176,11 +174,12 @@ function applyItemAction(
     return
   }
   const comment = events.findLast((e) => e.kind === 'commented' && e.actor.kind === 'bot')
-  const o = item && item.assigneeKind === null ? readItemSlackOrigin(db, uid) : null
+  const itemRow = db.prepare(SQL.itemOwner).get(uid)
+  const o = itemRow && itemRow.assignee_kind !== 'owner' ? readItemSlackOrigin(db, uid) : null
   const ok =
     o &&
-    item?.ownerBotId === o.botId &&
-    item.chatId === o.rootChatId &&
+    itemRow?.owner_bot_id === o.botId &&
+    itemRow.chat_id === o.rootChatId &&
     st.actor.botId === o.botId &&
     st.actor.chatId === o.rootChatId
   if (!comment || !o || !ok || !isEligibleQuestion(comment, o)) {
@@ -191,7 +190,7 @@ function applyItemAction(
   if (botItemQuestionShape(comment.data).decisions.length === 0) {
     const waiting = pairWaitingAsk(db, uid, Math.max(st.id, comment.id)).ask
     if (waiting !== null && waiting !== comment.id) {
-      const row = db.prepare('SELECT * FROM item_events WHERE id = ?').get(waiting)
+      const row = db.prepare(SQL.eventById).get(waiting)
       if (!row || !isEligibleQuestion(eventRecordOf(row), o)) {
         retireOpen(db, uid, 'moved_on', st.id, now)
         return
@@ -211,7 +210,7 @@ function applyEventRows(
   advanceCp: boolean,
   now?: number
 ): void {
-  const groups = new Map<string, { uid: string; events: BotItemEventRecord[] }>()
+  const groups = new Map<string, BotItemEventRecord[]>()
   let tip = 0
   let lastAt = now ?? Date.now()
   for (const row of rows) {
@@ -219,13 +218,12 @@ function applyEventRows(
     tip = Math.max(tip, event.id)
     lastAt = now ?? event.createdAt
     const key = `${integer(row, 'action') || event.id}:${event.itemUid}`
-    const group = groups.get(key) ?? { uid: event.itemUid, events: [] }
-    group.events.push(event)
-    groups.set(key, group)
+    const list = groups.get(key) ?? []
+    list.push(event)
+    groups.set(key, list)
   }
-  for (const { uid, events } of groups.values()) {
-    const row = db.prepare('SELECT * FROM items WHERE uid = ?').get(uid)
-    applyItemAction(db, row ? itemRecordOf(row) : null, events, enabled, lastAt)
+  for (const events of groups.values()) {
+    applyItemAction(db, events, enabled, lastAt)
   }
   if (advanceCp && tip > 0) {
     db.prepare(CP_UPSERT).run(tip, lastAt)
@@ -252,7 +250,10 @@ const SQL = {
   updOpen:
     "UPDATE item_slack_intents SET desired_event = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND cycle = ? AND state = 'open'",
   hasCycle: 'SELECT 1 FROM item_slack_intents WHERE item_uid = ? AND cycle = ?',
-  action: 'SELECT * FROM item_events WHERE id >= ? AND action = ? ORDER BY id ASC',
+  itemOwner: 'SELECT owner_bot_id, chat_id, assignee_kind FROM items WHERE uid = ?',
+  eventById: 'SELECT id, item_uid, kind, actor, data, created_at FROM item_events WHERE id = ?',
+  action:
+    'SELECT id, item_uid, kind, actor, data, action, created_at FROM item_events WHERE id >= ? AND action = ? ORDER BY id ASC',
   gap: 'SELECT 1 FROM item_events WHERE id > ? AND id < ? LIMIT 1',
   hasOpen: "SELECT 1 FROM item_slack_intents WHERE item_uid = ? AND state = 'open' LIMIT 1",
   retireBot:

@@ -7,15 +7,15 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import SyncDatabase from '../sqlite/sync-database'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
+import { readSlackIntentCheckpoint } from './bot-item-slack-intents'
 import {
   canonicalSlackConversationUrl,
   isSuppressedSlackAskTurn,
   parseCanonicalSlackExternalId,
-  readSlackIntentCheckpoint,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin,
   type DirectSlackOriginCheck
-} from './bot-item-slack-intents'
+} from './bot-item-slack-origin'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
@@ -524,5 +524,17 @@ describe('bot item Slack origin provenance and transactional intents', () => {
     // Item writes still succeed with an additive newer column on item_slack_intents.
     recovered.comment(uid, 'Still writable', BOT, [], 3300)
     recovered.dispose()
+
+    // Guard: open-intent queries use idx_item_slack_intents_open (no full table scan over terminal rows).
+    const planDb = new SyncDatabase(path)
+    const openPlan = planDb
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT * FROM item_slack_intents WHERE item_uid != '' AND state = 'open'"
+      )
+      .all()
+      .map((r) => String(r.detail))
+      .join(' ')
+    expect(openPlan).toContain('idx_item_slack_intents_open')
+    planDb.close()
   })
 })

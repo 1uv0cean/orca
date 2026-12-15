@@ -21,7 +21,8 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
-import { readItemSlackOrigin, type BotItemSlackOrigin } from './bot-item-slack-intents'
+import { readItemSlackOrigin } from './bot-item-slack-intents'
+import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 export type BotItemListQuery = {
   botId: string
