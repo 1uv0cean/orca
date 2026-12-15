@@ -43,7 +43,7 @@ export type BotItemSlackIntentRecord = BotItemSlackOrigin & {
   updatedAt: number
 }
 
-export type DirectSlackOriginTurn = Partial<BotActingTurn> &
+type TurnShape = Partial<BotActingTurn> &
   Pick<BotActingTurn, 'rootItemId' | 'actingOnRequestId' | 'requestIds'>
 
 export type DirectSlackOriginCheck = {
@@ -52,7 +52,7 @@ export type DirectSlackOriginCheck = {
   botId: string
   rootChatId: string
   link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'muted'> | null | undefined
-  turn: DirectSlackOriginTurn
+  turn: TurnShape
   newestWindow: readonly AgentJournalRenderItem[]
 }
 
@@ -83,27 +83,25 @@ export const canonicalSlackConversationUrl = (p: CanonicalSlackExternalId): stri
 const okId = (v: unknown): string | null =>
   typeof v === 'string' && v.length > 0 && v.length <= 128 ? v : null
 
-function field(obj: object, key: string): unknown {
-  return key in obj ? Reflect.get(obj, key) : undefined
-}
+const getField = (o: object, k: string): unknown => (k in o ? Reflect.get(o, k) : undefined)
 
 /** Validates a stored `made.data.slackOrigin`; returns null for legacy URL-only or malformed rows. */
-export function parseBotItemSlackOrigin(value: unknown): BotItemSlackOrigin | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+export function parseBotItemSlackOrigin(v: unknown): BotItemSlackOrigin | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) {
     return null
   }
   const [accountId, hostId, botId, rootChatId, externalId] = [
-    okId(field(value, 'accountId')),
-    okId(field(value, 'hostId')),
-    okId(field(value, 'botId')),
-    okId(field(value, 'rootChatId')),
-    okId(field(value, 'externalId'))
-  ]
+    'accountId',
+    'hostId',
+    'botId',
+    'rootChatId',
+    'externalId'
+  ].map((k) => okId(getField(v, k)))
   return accountId &&
     hostId &&
     botId &&
     rootChatId &&
-    field(value, 'source') === 'slack' &&
+    getField(v, 'source') === 'slack' &&
     externalId &&
     parseCanonicalSlackExternalId(externalId)
     ? { accountId, hostId, botId, rootChatId, source: 'slack', externalId }
@@ -139,7 +137,7 @@ const isHumanSlackMsg = (
   isHumanSlackAsker(b.asker, p, url) &&
   (b.carriedAskers ?? []).every((c) => isHumanSlackAsker(c, p, url))
 
-const blockedTurn = (t: DirectSlackOriginTurn): boolean =>
+const blockedTurn = (t: TurnShape): boolean =>
   Boolean(
     t.actingOnRequestId ||
     t.requestIds.length ||
@@ -153,10 +151,11 @@ const blockedTurn = (t: DirectSlackOriginTurn): boolean =>
 /** Verifies direct human Slack creation in the creating bot's own dedicated thread or DM. */
 export function verifyDirectSlackOrigin(i: DirectSlackOriginCheck): BotItemSlackOrigin | null {
   const { link, turn, newestWindow } = i
-  if (!okId(i.accountId) || !okId(i.hostId) || !okId(i.botId) || !okId(i.rootChatId)) {
-    return null
-  }
   if (
+    !okId(i.accountId) ||
+    !okId(i.hostId) ||
+    !okId(i.botId) ||
+    !okId(i.rootChatId) ||
     link?.source !== 'slack' ||
     link.muted ||
     link.bot?.kind !== 'bot' ||
@@ -193,7 +192,7 @@ export function verifyDirectSlackOrigin(i: DirectSlackOriginCheck): BotItemSlack
 /** True when a `bots.items.set` ask turn is private, automated, relayed, app-authored, or foreign. */
 export function isSuppressedSlackAskTurn(input: {
   origin: BotItemSlackOrigin
-  turn: DirectSlackOriginTurn
+  turn: TurnShape
   newestWindow: readonly AgentJournalRenderItem[]
   isBotRequest: (messageId: string) => boolean
 }): boolean {

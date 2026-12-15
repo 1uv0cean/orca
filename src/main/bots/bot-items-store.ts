@@ -26,8 +26,7 @@ import {
   readItemSlackIntents,
   reconcileSlackIntents,
   retireBotSlackIntents,
-  syncSlackIntentsForAction,
-  type BotItemSlackIntentRecord
+  syncSlackIntentsForAction
 } from './bot-item-slack-intents'
 
 export { BotItemError }
@@ -43,21 +42,18 @@ export class BotItemsStore extends BotItemsOwner {
     this.transaction(write)
   )
   private slackIntentsTable: boolean | null = null
-  private readonly slackIntentsEnabled: boolean
 
   constructor(
     db: SyncDatabase,
     readOnly: boolean,
     canMutateSchema = !readOnly,
-    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    private readonly slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
   ) {
     super(db, readOnly, canMutateSchema)
-    this.slackIntentsEnabled = slackIntentsEnabled
   }
 
-  private hasSlackIntents(): boolean {
-    return (this.slackIntentsTable ??= hasItemSlackIntentsTable(this.db))
-  }
+  private hasSlackIntents = (): boolean =>
+    (this.slackIntentsTable ??= hasItemSlackIntentsTable(this.db))
 
   protected override beforeActionCommit(actionId: number | null): void {
     if (actionId !== null && this.hasSlackIntents()) {
@@ -134,15 +130,15 @@ export class BotItemsStore extends BotItemsOwner {
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
 
-  slackIntentsDirty = (limit = 100): BotItemSlackIntentRecord[] =>
+  slackIntentsDirty = (limit = 100) =>
     this.hasSlackIntents() ? readDirtySlackIntents(this.db, limit) : []
-  slackIntentsForItem = (uid: string): BotItemSlackIntentRecord[] =>
+  slackIntentsForItem = (uid: string) =>
     this.hasSlackIntents() ? readItemSlackIntents(this.db, uid) : []
-  ackSlackIntent = (uid: string, cycle: number, revision: number): boolean =>
-    !this.readOnly && this.hasSlackIntents()
-      ? this.transaction(() => ackSlackIntent(this.db, uid, cycle, revision))
-      : false
-  reconcileSlackIntents = (now = Date.now()): { reconciledEvents: number; retiredStale: number } =>
+  ackSlackIntent = (uid: string, cycle: number, revision: number) =>
+    !this.readOnly &&
+    this.hasSlackIntents() &&
+    this.transaction(() => ackSlackIntent(this.db, uid, cycle, revision))
+  reconcileSlackIntents = (now = Date.now()) =>
     !this.readOnly && this.hasSlackIntents()
       ? this.transaction(() => reconcileSlackIntents(this.db, this.slackIntentsEnabled, now))
       : { reconciledEvents: 0, retiredStale: 0 }

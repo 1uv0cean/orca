@@ -81,12 +81,7 @@ export function readItemSlackOrigin(db: SyncDatabase, uid: string): BotItemSlack
 }
 
 export const readSlackIntentCheckpoint = (db: SyncDatabase): number =>
-  integer(
-    db
-      .prepare("SELECT desired_event FROM item_slack_intents WHERE item_uid = '' AND cycle = 0")
-      .get() ?? {},
-    'desired_event'
-  )
+  integer(db.prepare(SQL.cpRead).get() ?? {}, 'desired_event')
 
 function upsertOpen(
   db: SyncDatabase,
@@ -95,25 +90,17 @@ function upsertOpen(
   desired: number,
   now: number
 ): void {
-  const open = db
-    .prepare(
-      "SELECT cycle, desired_event FROM item_slack_intents WHERE item_uid = ? AND state = 'open' ORDER BY cycle DESC LIMIT 1"
-    )
-    .get(uid)
+  const open = db.prepare(SQL.openOne).get(uid)
   if (open) {
     if (integer(open, 'desired_event') !== desired) {
-      db.prepare(
-        "UPDATE item_slack_intents SET desired_event = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND cycle = ? AND state = 'open'"
-      ).run(desired, now, uid, integer(open, 'cycle'))
+      db.prepare(SQL.updOpen).run(desired, now, uid, integer(open, 'cycle'))
     }
     return
   }
-  if (
-    !db
-      .prepare('SELECT 1 FROM item_slack_intents WHERE item_uid = ? AND cycle = ?')
-      .get(uid, desired)
-  ) {
-    const args = [
+  if (!db.prepare(SQL.hasCycle).get(uid, desired)) {
+    db.prepare(
+      `INSERT INTO item_slack_intents ${COLS} VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 1, NULL, 0, ?)`
+    ).run(
       uid,
       desired,
       o.accountId,
@@ -124,10 +111,7 @@ function upsertOpen(
       o.externalId,
       desired,
       now
-    ]
-    db.prepare(
-      `INSERT INTO item_slack_intents ${COLS} VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 1, NULL, 0, ?)`
-    ).run(...args)
+    )
   }
 }
 
@@ -178,43 +162,38 @@ function applyItemAction(
   if (events.some((e) => e.kind === 'reassigned')) {
     retireOpen(db, uid, 'moved_on', events.at(-1)!.id, now)
   }
-  const lastStatus = events.findLast((e) => e.kind === 'status')
-  if (!lastStatus) {
+  const st = events.findLast((e) => e.kind === 'status')
+  if (!st) {
     return
   }
-  if (lastStatus.data.to !== 'needs_you') {
-    retireOpen(
-      db,
-      uid,
-      terminalReason(db, uid, lastStatus.data.to, lastStatus.data.cause, lastStatus.id),
-      lastStatus.id,
-      now
-    )
+  if (st.data.to !== 'needs_you') {
+    if (db.prepare(SQL.hasOpen).get(uid)) {
+      retireOpen(db, uid, terminalReason(db, uid, st.data.to, st.data.cause, st.id), st.id, now)
+    }
     return
   }
-  if (lastStatus.actor.kind !== 'bot') {
+  if (st.actor.kind !== 'bot') {
     return
   }
-  const botComment = events.findLast((e) => e.kind === 'commented' && e.actor.kind === 'bot')
+  const comment = events.findLast((e) => e.kind === 'commented' && e.actor.kind === 'bot')
   const o = item && item.assigneeKind === null ? readItemSlackOrigin(db, uid) : null
-  const actorOk =
+  const ok =
     o &&
-    item &&
-    item.ownerBotId === o.botId &&
+    item?.ownerBotId === o.botId &&
     item.chatId === o.rootChatId &&
-    lastStatus.actor.botId === o.botId &&
-    lastStatus.actor.chatId === o.rootChatId
-  if (!botComment || !o || !actorOk || !isEligibleQuestion(botComment, o)) {
-    retireOpen(db, uid, 'moved_on', lastStatus.id, now)
+    st.actor.botId === o.botId &&
+    st.actor.chatId === o.rootChatId
+  if (!comment || !o || !ok || !isEligibleQuestion(comment, o)) {
+    retireOpen(db, uid, 'moved_on', st.id, now)
     return
   }
-  let desired = botComment.id
-  if (botItemQuestionShape(botComment.data).decisions.length === 0) {
-    const waiting = pairWaitingAsk(db, uid, Math.max(lastStatus.id, botComment.id)).ask
-    if (waiting !== null && waiting !== botComment.id) {
+  let desired = comment.id
+  if (botItemQuestionShape(comment.data).decisions.length === 0) {
+    const waiting = pairWaitingAsk(db, uid, Math.max(st.id, comment.id)).ask
+    if (waiting !== null && waiting !== comment.id) {
       const row = db.prepare('SELECT * FROM item_events WHERE id = ?').get(waiting)
       if (!row || !isEligibleQuestion(eventRecordOf(row), o)) {
-        retireOpen(db, uid, 'moved_on', lastStatus.id, now)
+        retireOpen(db, uid, 'moved_on', st.id, now)
         return
       }
       desired = waiting
@@ -229,6 +208,7 @@ function applyEventRows(
   db: SyncDatabase,
   rows: readonly SqliteRow[],
   enabled: boolean,
+  advanceCp: boolean,
   now?: number
 ): void {
   const groups = new Map<string, { uid: string; events: BotItemEventRecord[] }>()
@@ -247,7 +227,7 @@ function applyEventRows(
     const row = db.prepare('SELECT * FROM items WHERE uid = ?').get(uid)
     applyItemAction(db, row ? itemRecordOf(row) : null, events, enabled, lastAt)
   }
-  if (tip > 0) {
+  if (advanceCp && tip > 0) {
     db.prepare(CP_UPSERT).run(tip, lastAt)
   }
 }
@@ -258,15 +238,23 @@ export function syncSlackIntentsForAction(
   enabled: boolean,
   now?: number
 ): void {
-  const rows = db
-    .prepare('SELECT * FROM item_events WHERE id >= ? AND action = ? ORDER BY id ASC')
-    .all(actionId, actionId)
+  const rows = db.prepare(SQL.action).all(actionId, actionId)
   if (rows.length > 0) {
-    applyEventRows(db, rows, enabled, now)
+    const gap = db.prepare(SQL.gap).get(readSlackIntentCheckpoint(db), actionId)
+    applyEventRows(db, rows, enabled, !gap, now)
   }
 }
 
 const SQL = {
+  cpRead: "SELECT desired_event FROM item_slack_intents WHERE item_uid = '' AND cycle = 0",
+  openOne:
+    "SELECT cycle, desired_event FROM item_slack_intents WHERE item_uid = ? AND state = 'open' ORDER BY cycle DESC LIMIT 1",
+  updOpen:
+    "UPDATE item_slack_intents SET desired_event = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND cycle = ? AND state = 'open'",
+  hasCycle: 'SELECT 1 FROM item_slack_intents WHERE item_uid = ? AND cycle = ?',
+  action: 'SELECT * FROM item_events WHERE id >= ? AND action = ? ORDER BY id ASC',
+  gap: 'SELECT 1 FROM item_events WHERE id > ? AND id < ? LIMIT 1',
+  hasOpen: "SELECT 1 FROM item_slack_intents WHERE item_uid = ? AND state = 'open' LIMIT 1",
   retireBot:
     "UPDATE item_slack_intents SET state = 'terminal', desired_event = 0, terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE state = 'open' AND item_uid != '' AND (bot_id = ? OR item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?))",
   openAll: "SELECT * FROM item_slack_intents WHERE item_uid != '' AND state = 'open'",
@@ -299,7 +287,7 @@ export function reconcileSlackIntents(db: SyncDatabase, enabled: boolean, now = 
   const laterRows = db
     .prepare('SELECT * FROM item_events WHERE id > ? ORDER BY id ASC')
     .all(readSlackIntentCheckpoint(db))
-  applyEventRows(db, laterRows, enabled, now)
+  applyEventRows(db, laterRows, enabled, true, now)
   let retiredStale = 0
   for (const intent of db.prepare(SQL.openAll).all().map(intentRecordOf)) {
     const row = db.prepare('SELECT * FROM items WHERE uid = ?').get(intent.itemUid)

@@ -65,13 +65,11 @@ async function readNewestTurn(
 }
 
 /** The thread, issue or pull request the running turn's work started in; null when none. */
-export async function readBotTurnOrigin(
+export const readBotTurnOrigin = async (
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string
-): Promise<BotWakingPlace | null> {
-  return (await readBotTurnStart(runtime, db, sessionId, null)).place
-}
+): Promise<BotWakingPlace | null> => (await readBotTurnStart(runtime, db, sessionId, null)).place
 
 /** `readBotTurnOrigin`, plus firm `actsFor` and (when `botId` is passed) verified direct human Slack provenance. */
 export async function readBotTurnStart(
@@ -98,26 +96,24 @@ export async function readBotTurnStart(
     (recorded !== undefined || turn.automationRun === true)
   let slackOrigin: BotItemSlackOrigin | null = null
   if (botId && chatId !== null && link?.source === 'slack') {
-    const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
-    const hostId = accountId
-      ? await (async () => {
-          try {
-            const dir = getProfileUserDataPath()
-            return knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir))
-          } catch {
-            return null
-          }
-        })()
-      : null
-    slackOrigin = verifyDirectSlackOrigin({
-      accountId,
-      hostId,
-      botId,
-      rootChatId: chatId,
-      link,
-      turn,
-      newestWindow
-    })
+    try {
+      const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+      const dir = accountId ? getProfileUserDataPath() : null
+      const hostId = dir
+        ? (knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir)))
+        : null
+      slackOrigin = verifyDirectSlackOrigin({
+        accountId,
+        hostId,
+        botId,
+        rootChatId: chatId,
+        link,
+        turn,
+        newestWindow
+      })
+    } catch {
+      slackOrigin = null
+    }
   }
   return {
     place: turn.originPlace ?? null,
@@ -135,13 +131,10 @@ export async function shouldSuppressSlackOriginAsk(
   origin: BotItemSlackOrigin
 ): Promise<boolean> {
   try {
-    const { turn, newestWindow, isBotRequest } = await readNewestTurn(
-      runtime,
-      db,
-      sessionId,
-      chatId
-    )
-    return isSuppressedSlackAskTurn({ origin, turn, newestWindow, isBotRequest })
+    return isSuppressedSlackAskTurn({
+      origin,
+      ...(await readNewestTurn(runtime, db, sessionId, chatId))
+    })
   } catch {
     return true
   }
