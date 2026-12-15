@@ -1,10 +1,17 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { botItemEventId } from '../../shared/bots/bot-items'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
+import { JournalWindowNotIndexed } from '../native-chat/agent-session-journal/journal-operation-window-sends'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import {
+  readBotTurnStart,
+  shouldSuppressSlackOriginAsk
+} from '../runtime/rpc/methods/orchestration/messaging/bot-turn-origin'
 import SyncDatabase from '../sqlite/sync-database'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { readSlackIntentCheckpoint } from './bot-item-slack-intents'
@@ -18,6 +25,26 @@ import {
 } from './bot-item-slack-origin'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
+
+const mockHost = { items: [] as AgentJournalRenderItem[], calls: [] as boolean[] }
+vi.mock('./bot-chat-session', () => ({
+  requireStructuredHost: async () => ({
+    journalReads: async () => ({
+      operationWindow: async (a: { indexedOnly?: boolean }) => {
+        mockHost.calls.push(Boolean(a.indexedOnly))
+        if (a.indexedOnly) {
+          throw new JournalWindowNotIndexed()
+        }
+        return { complete: true, snapshot: { items: mockHost.items, submissions: [] } }
+      }
+    })
+  })
+}))
+vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath: () => '/tmp' }))
+vi.mock('../runtime/hosts/platform-probe/host-descriptor', () => ({
+  knownHostInstallationId: () => 'host-1',
+  loadOrCreateHostInstallationId: async () => 'host-1'
+}))
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-root-1' }
 const OTHER_CHAT_BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-other' }
@@ -61,12 +88,17 @@ const slackMsg = (asker: Partial<ConnectorMessageAsker> = {}): AgentJournalRende
   }
 })
 
-const orcaMsg = (text: string): AgentJournalRenderItem => ({
+const orcaMsg = (text: string, memorySource?: string): AgentJournalRenderItem => ({
   itemId: 'msg-2',
   revision: 1,
   sequence: 2,
   observedAt: 101,
-  body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+  body: {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }],
+    ...(memorySource ? { memorySource } : {})
+  }
 })
 
 const directInput = (overrides: Partial<DirectSlackOriginCheck> = {}): DirectSlackOriginCheck => ({
@@ -536,5 +568,80 @@ describe('bot item Slack origin provenance and transactional intents', () => {
       .join(' ')
     expect(openPlan).toContain('idx_item_slack_intents_open')
     planDb.close()
+  })
+
+  it('recovers multi-turn Slack DM origin and channel re-ask when indexedOnly throws, while failing closed for non-direct turns', async () => {
+    const turnRow = (id: string, sequence: number): AgentJournalRenderItem => ({
+      itemId: id,
+      revision: 1,
+      sequence,
+      observedAt: sequence * 10,
+      body: { kind: 'turn', turnId: id, state: 'completed', outcome: 'success' }
+    })
+    const mkMsg = (id: string, sequence: number, asker: Partial<ConnectorMessageAsker>) => ({
+      ...slackMsg(asker),
+      itemId: id,
+      sequence
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stubs for bot-turn-origin.
+    const db = {
+      getBotConversationActsFor: () => undefined,
+      getBotRequest: () => undefined
+    } as unknown as OrchestrationDb
+    const rt = (link: DirectSlackOriginCheck['link']) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stubs for bot-turn-origin.
+      ({
+        getExternalConversationSeam: () => ({
+          linkForSession: () => link,
+          replyTarget: () => null
+        }),
+        getConnectorCloud: () => ({ signedInAccount: () => 'acct-1' })
+      }) as unknown as OrcaRuntimeService
+    const mkLink = (externalId: string) => ({
+      source: 'slack' as const,
+      externalId,
+      bot: { kind: 'bot' as const, botId: BOT.botId }
+    })
+    const start = (link: DirectSlackOriginCheck['link']) =>
+      readBotTurnStart(rt(link), db, BOT.chatId, BOT.chatId, BOT.botId)
+    const suppress = (link: DirectSlackOriginCheck['link']) =>
+      shouldSuppressSlackOriginAsk(rt(link), db, BOT.chatId, BOT.chatId, MATCHING_ORIGIN)
+
+    const { store } = openDb({ slackIntentsEnabled: true })
+
+    // 1. Multi-turn DM (T:D:D:U): turn 2+ recovers slackOrigin and opens an intent.
+    mockHost.calls = []
+    const dm = { place: { kind: 'direct_message' as const, id: 'D1' }, url: DM_URL }
+    mockHost.items = [mkMsg('m1', 1, dm), turnRow('t1', 2), mkMsg('m2', 3, dm), turnRow('t2', 4)]
+    const dmStart = await start(mkLink(DM_ID))
+    expect(mockHost.calls).toEqual([true, false])
+    expect(dmStart.slackOrigin).toEqual({ ...MATCHING_ORIGIN, externalId: DM_ID })
+    const dmUid = addItem(store, 'DM turn 2', dmStart.slackOrigin)
+    store.set(dmUid, { status: 'needs_you', comment: 'Need DM approval' }, BOT, 2000)
+    expectSingleIntent(store, dmUid, { externalId: DM_ID, state: 'open', revision: 1 })
+
+    // 2. Multi-turn channel thread (T:C:ts:U) re-ask on turn 2+: not suppressed, edits open intent in place.
+    const chLink = mkLink(THREAD_ID)
+    const chUid = addItem(store, 'Thread re-ask', MATCHING_ORIGIN)
+    store.set(chUid, { status: 'needs_you', comment: 'First question?' }, BOT, 2100)
+    const cycle1 = store.get(chUid)!.questionEvent!
+    mockHost.calls = []
+    mockHost.items = [mkMsg('c1', 1, {}), turnRow('ct1', 2), mkMsg('c2', 3, {}), turnRow('ct2', 4)]
+    expect(await suppress(chLink)).toBe(false)
+    expect(mockHost.calls).toEqual([true, false])
+    store.set(chUid, { status: 'needs_you', comment: 'Updated question?' }, BOT, 2200)
+    expectSingleIntent(store, chUid, { cycle: cycle1, state: 'open', revision: 2 })
+
+    // 3. Home chat stays indexedOnly; automation & foreign thread fail closed.
+    await expect(start(null)).rejects.toThrow('journal window needs the whole conversation')
+    mockHost.items = [orcaMsg('Run', 'Scheduled check'), turnRow('at1', 2)]
+    expect([(await start(chLink)).slackOrigin, await suppress(chLink)]).toEqual([null, true])
+    const fUrl = 'https://app.slack.com/client/T1/C2/thread/C2-9.1'
+    mockHost.items = [
+      mkMsg('f1', 1, { place: { kind: 'channel', id: 'C2' }, url: fUrl }),
+      turnRow('ft1', 2)
+    ]
+    expect([(await start(chLink)).slackOrigin, await suppress(chLink)]).toEqual([null, true])
+    store.dispose()
   })
 })
