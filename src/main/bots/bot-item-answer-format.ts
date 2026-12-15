@@ -141,6 +141,7 @@ export function assertBotItemSlackAnswerTarget(
   const target = botQuestion(guard.askEventId)
   if (
     !target ||
+    target.itemUid !== item.uid ||
     target.kind !== 'commented' ||
     target.actor.kind !== 'bot' ||
     target.actor.botId !== guard.botId ||

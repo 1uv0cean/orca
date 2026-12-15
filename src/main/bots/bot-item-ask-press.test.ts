@@ -612,6 +612,20 @@ describe('ExternalConversationSeam + batching + mute integration', () => {
     expect(
       threadMuteStep(true, {
         kind: 'send',
+        choice: { postId: 'item-ask-hashed123', index: 0 }
+      })
+    ).toBe('send')
+    expect(
+      threadMuteStep(true, {
+        kind: 'send',
+        choice: { postId: 'item-ask:bad', index: 0 },
+        mentioned: true,
+        asker: askerOf()
+      })
+    ).toBe('send')
+    expect(
+      threadMuteStep(true, {
+        kind: 'send',
         choice: { postId: 'reply-999', index: 0 }
       })
     ).toBe('silence')
