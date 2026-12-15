@@ -13,6 +13,8 @@ type Values = {
 // null = required values missing; caller shows the host's English `reason`.
 const COPY: Record<BrowserCookieImportFailureCode, (values: Values) => string | null> = {
   notAuthorized: () => translate('browser.cookieImport.errors.notAuthorized', EN.notAuthorized),
+  blockedByTeamPolicy: () =>
+    translate('browser.cookieImport.errors.blockedByTeamPolicy', EN.blockedByTeamPolicy),
   profileNotFound: () =>
     translate('browser.cookieImport.errors.profileNotFound', EN.profileNotFound),
   invalidBrowserProfile: () =>
