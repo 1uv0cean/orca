@@ -26,7 +26,7 @@ import {
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
-const mockHost = { items: [] as AgentJournalRenderItem[], calls: [] as boolean[] }
+const mockHost: { items: AgentJournalRenderItem[]; calls: boolean[] } = { items: [], calls: [] }
 vi.mock('./bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({

@@ -238,8 +238,8 @@ export function syncSlackIntentsForAction(
 ): void {
   const rows = db.prepare(SQL.action).all(actionId, actionId)
   if (rows.length > 0) {
-    const gap = db.prepare(SQL.gap).get(readSlackIntentCheckpoint(db), actionId)
-    applyEventRows(db, rows, enabled, !gap, now)
+    const gap = db.prepare(SQL.gap).all(readSlackIntentCheckpoint(db), actionId)
+    applyEventRows(db, gap.length > 0 ? [...gap, ...rows] : rows, enabled, true, now)
   }
 }
 
@@ -254,7 +254,7 @@ const SQL = {
   eventById: 'SELECT id, item_uid, kind, actor, data, created_at FROM item_events WHERE id = ?',
   action:
     'SELECT id, item_uid, kind, actor, data, action, created_at FROM item_events WHERE id >= ? AND action = ? ORDER BY id ASC',
-  gap: 'SELECT 1 FROM item_events WHERE id > ? AND id < ? LIMIT 1',
+  gap: 'SELECT id, item_uid, kind, actor, data, action, created_at FROM item_events WHERE id > ? AND id < ? ORDER BY id ASC',
   hasOpen: "SELECT 1 FROM item_slack_intents WHERE item_uid = ? AND state = 'open' LIMIT 1",
   retireBot:
     "UPDATE item_slack_intents SET state = 'terminal', desired_event = 0, terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE state = 'open' AND item_uid != '' AND (bot_id = ? OR item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?))",
