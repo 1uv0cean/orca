@@ -28,18 +28,21 @@ async function readNewestTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
-  chatId: string | null
+  chatId: string | null,
+  fallback: 'slack' | 'always' | false = false
 ) {
   const seam = runtime.getExternalConversationSeam()
   const link = seam?.linkForSession(sessionId) ?? null
   const key = seam?.replyTarget(chatPaneKey(sessionId))?.key ?? link
   const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
-  const { snapshot } = await reads.operationWindow({
-    latestTurns: 1,
-    turnShape: true,
-    anchorsOnly: true,
-    indexedOnly: true
+  const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
+  const retry = fallback === 'always' || (fallback === 'slack' && link?.source === 'slack')
+  const { snapshot } = await reads.operationWindow({ ...base, indexedOnly: true }).catch((err) => {
+    if (retry && err instanceof Error && err.name === 'JournalWindowNotIndexed') {
+      return reads.operationWindow(base)
+    }
+    throw err
   })
   const isBotRequest = (id: string) => db.getBotRequest(id) !== undefined
   const turn = readBotActingTurnWithin(
@@ -54,12 +57,12 @@ async function readNewestTurn(
     snapshot.submissions,
     null
   )!
-  const lastTurn = snapshot.items.findLast(isRootTurnRecord)
-  const lastMsg = lastTurn ? null : snapshot.items.findLast(isRootUserMessage)
-  const newestWindow = lastTurn
-    ? (turnMessages(snapshot.items, snapshot.submissions, [lastTurn])[0] ?? [])
-    : lastMsg
-      ? [lastMsg]
+  const last = snapshot.items.findLast(isRootTurnRecord)
+  const msg = last ? null : snapshot.items.findLast(isRootUserMessage)
+  const newestWindow = last
+    ? (turnMessages(snapshot.items, snapshot.submissions, [last])[0] ?? [])
+    : msg
+      ? [msg]
       : []
   return { link, recorded, turn, newestWindow, isBotRequest }
 }
@@ -83,34 +86,24 @@ export async function readBotTurnStart(
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
 }> {
-  const { link, recorded, turn, newestWindow } = await readNewestTurn(
-    runtime,
-    db,
-    sessionId,
-    chatId
-  )
+  const mode = botId && chatId !== null ? 'slack' : false
+  const r = await readNewestTurn(runtime, db, sessionId, chatId, mode)
+  const { turn } = r
   const firm =
     chatId !== null &&
     turn.rootItemId !== null &&
     turn.readBack !== true &&
-    (recorded !== undefined || turn.automationRun === true)
+    (r.recorded !== undefined || turn.automationRun === true)
   let slackOrigin: BotItemSlackOrigin | null = null
-  if (botId && chatId !== null && link?.source === 'slack') {
+  if (mode && r.link?.source === 'slack') {
     try {
       const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
       const dir = accountId ? getProfileUserDataPath() : null
       const hostId = dir
         ? (knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir)))
         : null
-      slackOrigin = verifyDirectSlackOrigin({
-        accountId,
-        hostId,
-        botId,
-        rootChatId: chatId,
-        link,
-        turn,
-        newestWindow
-      })
+      const originInput = { accountId, hostId, botId: botId!, rootChatId: chatId!, ...r }
+      slackOrigin = verifyDirectSlackOrigin(originInput)
     } catch {
       slackOrigin = null
     }
@@ -131,10 +124,8 @@ export async function shouldSuppressSlackOriginAsk(
   origin: BotItemSlackOrigin
 ): Promise<boolean> {
   try {
-    return isSuppressedSlackAskTurn({
-      origin,
-      ...(await readNewestTurn(runtime, db, sessionId, chatId))
-    })
+    const r = await readNewestTurn(runtime, db, sessionId, chatId, 'always')
+    return isSuppressedSlackAskTurn({ origin, ...r })
   } catch {
     return true
   }
