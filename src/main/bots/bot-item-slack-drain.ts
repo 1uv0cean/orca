@@ -1,21 +1,23 @@
 // Durable host-side drain coordinator for item_slack_intents: per-item serialization, bounded
 // parallelism, startup recovery, unlink retirement, and clean cancellation on profile/account switch.
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../shared/connector-cloud-features'
-import { reconcileUnlinkedOpenIntents } from './bot-item-slack-drain-confirm'
 import {
   cycleKey,
-  executeOpenIntent,
-  executeTerminalIntent,
+  reconcileUnlinkedOpenIntents,
   revKey,
   type BotItemSlackDrainDeps,
   type DrainPassCtx,
   type DrainRuntime,
   type SlackDrainUnlinkedBinding,
   type TimerHandle
-} from './bot-item-slack-drain-step'
+} from './bot-item-slack-drain-confirm'
+import { executeOpenIntent, executeTerminalIntent } from './bot-item-slack-drain-step'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
-export type { BotItemSlackDrainDeps, SlackDrainUnlinkedBinding } from './bot-item-slack-drain-step'
+export type {
+  BotItemSlackDrainDeps,
+  SlackDrainUnlinkedBinding
+} from './bot-item-slack-drain-confirm'
 
 const unrefTimer = (fn: () => void, ms: number): TimerHandle => {
   const t = setTimeout(fn, ms)

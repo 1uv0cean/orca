@@ -1,84 +1,27 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
-import type { Bot } from '../../shared/bot-types'
-import { formatBotItemNumber } from '../../shared/bots/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
-  ConnectorItemAskSyncResponse,
   ConnectorItemAskTerminalReason
 } from '../../shared/connector-item-ask-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import { sanitizeSlackItemAskPayload } from '../connector-cloud/connector-slack-text'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
-import { cancelConfirm, scheduleConfirm } from './bot-item-slack-drain-confirm'
+import {
+  cancelConfirm,
+  cycleKey,
+  noteOnce,
+  revKey,
+  scheduleConfirm,
+  setBounded,
+  type DrainPassCtx,
+  type DrainRuntime
+} from './bot-item-slack-drain-confirm'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
-import type { BotItemsRemote } from './bot-items-ops'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
 const PERMANENT_HTTP = new Set([400, 403, 404, 413, 422])
-const MAX_STATE_KEYS = 500
-export type TimerHandle = { cancel: () => void }
-export type RetryState = { attempts: number; nextAt: number; exhausted: boolean }
-export type SlackDrainUnlinkedBinding = { source: string; externalId: string; botId?: string }
-export type SlackDrainLinkLookup =
-  | Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'muted'>
-  | null
-  | 'unavailable'
-export type BotItemSlackDrainDeps = {
-  enabled?: () => boolean
-  existingStore: () => Promise<BotItemsRemote | null>
-  accountId: () => string | null
-  hostId: () => Promise<string | null> | string | null
-  cloudFeatures: () => ReadonlySet<string> | null
-  bot: (
-    id: string
-  ) => (Pick<Bot, 'id' | 'paused'> & { notifications?: { needsPermission: boolean } }) | undefined
-  linkOfChat: (botId: string, rootChatId: string) => Promise<SlackDrainLinkLookup>
-  sync: (
-    req: ConnectorItemAskSyncRequest,
-    signal: AbortSignal
-  ) => Promise<ConnectorResult<ConnectorItemAskSyncResponse>>
-  note: (botId: string, rootChatId: string, noteId: string, text: string) => Promise<unknown>
-  now?: () => number
-  setTimer?: (fn: () => void, ms: number) => TimerHandle
-  maxConcurrency?: number
-  retryDelaysMs?: readonly number[]
-  confirmDelaysMs?: readonly number[]
-  warn?: (error: unknown) => void
-}
-export type DrainRuntime = {
-  deps: BotItemSlackDrainDeps
-  now: () => number
-  setTimer: (fn: () => void, ms: number) => TimerHandle
-  warn: (error: unknown) => void
-  stale: (epoch: number, signal: AbortSignal) => boolean
-  signal: () => AbortSignal
-  requestRerun: () => void
-  retries: Map<string, RetryState>
-  receipts: Map<string, string>
-  noted: Set<string>
-  confirmTimers: Map<string, TimerHandle>
-  confirmGen: Map<string, number>
-}
-export type DrainPassCtx = {
-  rt: DrainRuntime
-  store: BotItemsRemote
-  accountId: string
-  epoch: number
-  signal: AbortSignal
-}
 type Intent = BotItemSlackIntentRecord
 
-export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
-export const revKey = (uid: string, cycle: number, rev: number) => `${uid}:${cycle}:${rev}`
-export function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
-  map.delete(key)
-  map.set(key, value)
-  if (map.size > MAX_STATE_KEYS) {
-    map.delete(map.keys().next().value!)
-  }
-}
 const baseReq = (i: Intent) => ({
   v: 1 as const,
   botId: i.botId,
@@ -94,17 +37,6 @@ const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhau
   const nextAt = done ? Infinity : rt.now() + Math.max(d[n - 1]!, after ?? 0)
   setBounded(rt.retries, rKey, { attempts: done ? d.length : n, nextAt, exhausted: done })
   return done
-}
-export async function noteOnce(rt: DrainRuntime, i: Intent, num: number, reason: string) {
-  const key = revKey(i.itemUid, i.cycle, i.revision)
-  if (!rt.noted.has(key)) {
-    rt.noted.add(key)
-    if (rt.noted.size > MAX_STATE_KEYS) {
-      rt.noted.delete(rt.noted.values().next().value!)
-    }
-    const msg = `Item ${formatBotItemNumber(num)}'s question wasn't posted in the Slack thread: ${reason}.`
-    await rt.deps.note(i.botId, i.rootChatId, `item-slack-drain:${key}`, msg).catch(rt.warn)
-  }
 }
 const retire = async (c: DrainPassCtx, i: Intent, r: ConnectorItemAskTerminalReason) => (
   c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision)),

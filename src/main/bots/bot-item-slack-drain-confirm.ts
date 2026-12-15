@@ -1,16 +1,95 @@
-// Confirmation readback and startup unlink reconciliation for BotItemSlackDrain.
-import type { ConnectorItemAskSyncRequest } from '../../shared/connector-item-ask-contract'
+// Shared drain runtime types, bounded state helpers, confirmation readback, and startup unlink reconciliation.
+import type { Bot } from '../../shared/bot-types'
+import { formatBotItemNumber } from '../../shared/bots/bot-items'
+import type {
+  ConnectorItemAskSyncRequest,
+  ConnectorItemAskSyncResponse
+} from '../../shared/connector-item-ask-contract'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
-import {
-  cycleKey,
-  noteOnce,
-  setBounded,
-  type DrainPassCtx,
-  type DrainRuntime
-} from './bot-item-slack-drain-step'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import type { BotItemsRemote } from './bot-items-ops'
 
 const CONFIRM_MS = [2_000, 5_000, 10_000] as const
+const MAX_STATE_KEYS = 500
+
+export type TimerHandle = { cancel: () => void }
+export type RetryState = { attempts: number; nextAt: number; exhausted: boolean }
+export type SlackDrainUnlinkedBinding = { source: string; externalId: string; botId?: string }
+export type SlackDrainLinkLookup =
+  | Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'muted'>
+  | null
+  | 'unavailable'
+export type BotItemSlackDrainDeps = {
+  enabled?: () => boolean
+  existingStore: () => Promise<BotItemsRemote | null>
+  accountId: () => string | null
+  hostId: () => Promise<string | null> | string | null
+  cloudFeatures: () => ReadonlySet<string> | null
+  bot: (
+    id: string
+  ) => (Pick<Bot, 'id' | 'paused'> & { notifications?: { needsPermission: boolean } }) | undefined
+  linkOfChat: (botId: string, rootChatId: string) => Promise<SlackDrainLinkLookup>
+  sync: (
+    req: ConnectorItemAskSyncRequest,
+    signal: AbortSignal
+  ) => Promise<ConnectorResult<ConnectorItemAskSyncResponse>>
+  note: (botId: string, rootChatId: string, noteId: string, text: string) => Promise<unknown>
+  now?: () => number
+  setTimer?: (fn: () => void, ms: number) => TimerHandle
+  maxConcurrency?: number
+  retryDelaysMs?: readonly number[]
+  confirmDelaysMs?: readonly number[]
+  warn?: (error: unknown) => void
+}
+export type DrainRuntime = {
+  deps: BotItemSlackDrainDeps
+  now: () => number
+  setTimer: (fn: () => void, ms: number) => TimerHandle
+  warn: (error: unknown) => void
+  stale: (epoch: number, signal: AbortSignal) => boolean
+  signal: () => AbortSignal
+  requestRerun: () => void
+  retries: Map<string, RetryState>
+  receipts: Map<string, string>
+  noted: Set<string>
+  confirmTimers: Map<string, TimerHandle>
+  confirmGen: Map<string, number>
+}
+export type DrainPassCtx = {
+  rt: DrainRuntime
+  store: BotItemsRemote
+  accountId: string
+  epoch: number
+  signal: AbortSignal
+}
+
+export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
+export const revKey = (uid: string, cycle: number, rev: number) => `${uid}:${cycle}:${rev}`
+export function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key)
+  map.set(key, value)
+  if (map.size > MAX_STATE_KEYS) {
+    map.delete(map.keys().next().value!)
+  }
+}
+export async function noteOnce(
+  rt: DrainRuntime,
+  i: BotItemSlackIntentRecord,
+  num: number,
+  reason: string
+) {
+  const key = revKey(i.itemUid, i.cycle, i.revision)
+  if (!rt.noted.has(key)) {
+    rt.noted.add(key)
+    if (rt.noted.size > MAX_STATE_KEYS) {
+      rt.noted.delete(rt.noted.values().next().value!)
+    }
+    const msg = `Item ${formatBotItemNumber(num)}'s question wasn't posted in the Slack thread: ${reason}.`
+    await rt.deps.note(i.botId, i.rootChatId, `item-slack-drain:${key}`, msg).catch(rt.warn)
+  }
+}
 
 const bumpConfirmGen = (rt: DrainRuntime, cKey: string): number => {
   const next = (rt.confirmGen.get(cKey) ?? 0) + 1
