@@ -37,6 +37,7 @@ const LIVE_LINK: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' 
 }
 
 const remoteOf = (store: BotItemsStore): BotItemsRemote =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy delegates every BotItemsRemote method directly to the real BotItemsStore instance in tests.
   new Proxy(
     {},
     {
@@ -339,8 +340,9 @@ describe('durable Slack item-ask drain and path sanitization', () => {
       store: {
         getRepos: () => [],
         getAllWorktreeMeta: () => ({}),
-        getWorkspaces: () => ({})
-      } as never,
+        getWorktreeMeta: () => undefined,
+        setWorktreeMeta: () => undefined
+      },
       released: () => {},
       onUnlinked: (dropped) => void drain.onUnlinked(dropped)
     })

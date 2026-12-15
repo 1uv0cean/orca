@@ -151,7 +151,9 @@ export class BotItemsHost {
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
     void this.existingStore()
-      .then((store) => store && (void this.sendOwedMail(), void this.slackDrain?.startRecovery()))
+      .then(
+        (store) => store && Promise.all([this.sendOwedMail(), this.slackDrain?.startRecovery()])
+      )
       .catch(warn)
   }
 
