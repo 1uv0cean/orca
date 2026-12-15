@@ -25,8 +25,9 @@ const DDL = `CREATE TABLE IF NOT EXISTS item_slack_intents (
   acked_revision INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (item_uid, cycle)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_item_slack_intents_dirty ON item_slack_intents(item_uid, cycle) WHERE item_uid != '' AND revision > acked_revision;`
-const CP_UPSERT =
-  "INSERT INTO item_slack_intents VALUES ('', 0, '', '', '', '', 'slack', '', 'terminal', ?, 0, NULL, 0, ?) ON CONFLICT(item_uid, cycle) DO UPDATE SET desired_event = MAX(item_slack_intents.desired_event, excluded.desired_event), updated_at = excluded.updated_at"
+const COLS =
+  '(item_uid, cycle, account_id, host_id, bot_id, root_chat_id, source, external_id, state, desired_event, revision, terminal_reason, acked_revision, updated_at)'
+const CP_UPSERT = `INSERT INTO item_slack_intents ${COLS} VALUES ('', 0, '', '', '', '', 'slack', '', 'terminal', ?, 0, NULL, 0, ?) ON CONFLICT(item_uid, cycle) DO UPDATE SET desired_event = MAX(item_slack_intents.desired_event, excluded.desired_event), updated_at = excluded.updated_at`
 
 /** Non-floor-raising table creation for current schema only; initializes checkpoint to current tip. */
 export function ensureItemSlackIntentsTable(db: SyncDatabase, now = Date.now()): void {
@@ -125,7 +126,7 @@ function upsertOpen(
       now
     ]
     db.prepare(
-      "INSERT INTO item_slack_intents VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 1, NULL, 0, ?)"
+      `INSERT INTO item_slack_intents ${COLS} VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 1, NULL, 0, ?)`
     ).run(...args)
   }
 }
@@ -142,11 +143,17 @@ function retireOpen(
   return Number(db.prepare(sql).run(eventId, reason, now, uid).changes) > 0
 }
 
-const terminalReason = (db: SyncDatabase, uid: string, to: unknown, cause: unknown): Reason =>
+const terminalReason = (
+  db: SyncDatabase,
+  uid: string,
+  to: unknown,
+  cause: unknown,
+  upToId: number
+): Reason =>
   to === 'done' || to === 'canceled'
     ? to
     : to === 'working' && cause === 'answer'
-      ? pairWaitingAsk(db, uid).ask !== null
+      ? pairWaitingAsk(db, uid, upToId).ask !== null
         ? 'continue_in_orca'
         : 'answered'
       : 'moved_on'
@@ -179,7 +186,7 @@ function applyItemAction(
     retireOpen(
       db,
       uid,
-      terminalReason(db, uid, lastStatus.data.to, lastStatus.data.cause),
+      terminalReason(db, uid, lastStatus.data.to, lastStatus.data.cause, lastStatus.id),
       lastStatus.id,
       now
     )
@@ -203,7 +210,7 @@ function applyItemAction(
   }
   let desired = botComment.id
   if (botItemQuestionShape(botComment.data).decisions.length === 0) {
-    const waiting = pairWaitingAsk(db, uid).ask
+    const waiting = pairWaitingAsk(db, uid, Math.max(lastStatus.id, botComment.id)).ask
     if (waiting !== null && waiting !== botComment.id) {
       const row = db.prepare('SELECT * FROM item_events WHERE id = ?').get(waiting)
       if (!row || !isEligibleQuestion(eventRecordOf(row), o)) {
@@ -252,8 +259,8 @@ export function syncSlackIntentsForAction(
   now?: number
 ): void {
   const rows = db
-    .prepare('SELECT * FROM item_events WHERE action = ? ORDER BY id ASC')
-    .all(actionId)
+    .prepare('SELECT * FROM item_events WHERE id >= ? AND action = ? ORDER BY id ASC')
+    .all(actionId, actionId)
   if (rows.length > 0) {
     applyEventRows(db, rows, enabled, now)
   }

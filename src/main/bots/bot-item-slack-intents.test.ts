@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { botItemEventId } from '../../shared/bots/bot-items'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import SyncDatabase from '../sqlite/sync-database'
@@ -449,6 +450,79 @@ describe('bot item Slack origin provenance and transactional intents', () => {
       desiredEvent: reopenCommentEv,
       revision: 1
     })
+    recovered.dispose()
+  })
+
+  it('replays multi-action downgraded answer + later ask with answered (not continue_in_orca) and tolerates additive columns', () => {
+    const { path, store } = openDb({ slackIntentsEnabled: true })
+    const uid = addItem(store, 'Multi-action replay')
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [{ prompt: 'Env?', options: [{ label: 'Staging' }, { label: 'Prod' }] }] }
+      },
+      BOT,
+      2000
+    )
+    const ask1 = store.get(uid)!.questionEvent!
+    store.dispose()
+
+    const raw = new SyncDatabase(path)
+    // Simulate additive newer column on item_slack_intents and downgraded multi-action writes.
+    raw.exec('ALTER TABLE item_slack_intents ADD COLUMN future_note TEXT')
+    const addEv = (kind: string, actor: unknown, data: unknown, action: number, at: number) => {
+      const id = Number(
+        raw
+          .prepare(
+            'INSERT INTO item_events (item_uid, kind, actor, data, mail, action, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)'
+          )
+          .run(uid, kind, JSON.stringify(actor), JSON.stringify(data), action, at).lastInsertRowid
+      )
+      if (action === 0) {
+        raw.prepare('UPDATE item_events SET action = ? WHERE id = ?').run(id, id)
+      }
+      return id
+    }
+    const ansEv = addEv(
+      'commented',
+      OWNER,
+      { text: 'Staging', answers: botItemEventId(ask1) },
+      0,
+      3000
+    )
+    addEv('status', OWNER, { from: 'needs_you', to: 'working', cause: 'answer' }, ansEv, 3000)
+    const ask2 = addEv(
+      'commented',
+      BOT,
+      {
+        text: 'Region?\n- US\n- EU',
+        ask: { questions: [{ prompt: 'Region?', options: [{ label: 'US' }, { label: 'EU' }] }] }
+      },
+      0,
+      3100
+    )
+    addEv('status', BOT, { from: 'working', to: 'needs_you' }, ask2, 3100)
+    raw
+      .prepare(
+        "UPDATE items SET status = 'needs_you', question_event = ?, version = version + 1 WHERE uid = ?"
+      )
+      .run(ask2, uid)
+    raw.close()
+
+    const recovered = BotItemsStore.open(path, { slackIntentsEnabled: true })
+    recovered.reconcileSlackIntents(3200)
+    expect(recovered.slackIntentsForItem(uid)).toEqual([
+      expect.objectContaining({
+        cycle: ask1,
+        state: 'terminal',
+        terminalReason: 'answered',
+        revision: 2
+      }),
+      expect.objectContaining({ cycle: ask2, state: 'open', desiredEvent: ask2, revision: 1 })
+    ])
+    // Item writes still succeed with an additive newer column on item_slack_intents.
+    recovered.comment(uid, 'Still writable', BOT, [], 3300)
     recovered.dispose()
   })
 })
