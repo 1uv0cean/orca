@@ -203,6 +203,7 @@ export class BotItemsStore extends BotItemsOwner {
         this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
       }
       if (this.hasSlackIntents()) {
+        reconcileSlackIntents(this.db, this.slackIntentsEnabled, now)
         retireBotSlackIntents(this.db, botId, 'canceled', now)
       }
       return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
