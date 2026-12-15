@@ -2,17 +2,13 @@
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorItemAnswerDelivery } from '../../shared/connector-item-ask-contract'
 import type { ConnectorDeliveryResult } from '../../shared/connectors/connector-cloud-contract'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import {
-  knownHostInstallationId,
-  loadOrCreateHostInstallationId
-} from '../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
 import {
   botItemLinkMatchesOrigin,
   botItemOriginMatches,
-  formatBotItemAnswerText
+  formatBotItemAnswerText,
+  resolveBotItemRuntimeHostId
 } from './bot-item-answer-format'
 import { resolveBotItemAskPressActor } from './bot-item-ask-press'
 import type { BotItemQuestionOriginDeps } from './bot-item-question-origin-post'
@@ -36,15 +32,6 @@ export type BotItemAnswerDeps = {
   changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
   sendOwedMail: () => void
   now?: () => number
-}
-
-export async function resolveBotItemRuntimeHostId(): Promise<string | null> {
-  try {
-    const dir = getProfileUserDataPath()
-    return knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir))
-  } catch {
-    return null
-  }
 }
 
 /** Admits a standalone `item_answer` delivery directly into `ownerComment`, with zero chat turn. */

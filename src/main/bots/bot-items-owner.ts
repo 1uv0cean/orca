@@ -25,10 +25,8 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
-import {
-  assertBotItemOwnerQuestionTarget,
-  type BotItemSlackAnswerGuard
-} from './bot-item-answer-format'
+import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
+import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'

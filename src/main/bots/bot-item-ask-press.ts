@@ -15,8 +15,11 @@ import { slackActionArgs } from '../connector-cloud/connector-slack-text'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
-import { botItemLinkMatchesOrigin, botItemOriginMatches } from './bot-item-answer-format'
-import { resolveBotItemRuntimeHostId } from './bot-item-answer-admission'
+import {
+  botItemLinkMatchesOrigin,
+  botItemOriginMatches,
+  resolveBotItemRuntimeHostId
+} from './bot-item-answer-format'
 import {
   botItemQuestionOriginEnabled,
   isBotItemAskChoicePostId,

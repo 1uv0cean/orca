@@ -146,6 +146,11 @@ export function dispatchDelivery(
       )
     case 'item_answer':
       return doneResult(deliveryId, machine.itemAnswer && (() => machine.itemAnswer!(delivery)))
+    case 'start':
+    case 'send':
+    case 'answer':
+    case 'cancel':
+      break
   }
   const startTarget = delivery.kind === 'start' ? placeLaunchTarget(delivery.placeId) : null
   if (delivery.kind === 'start' && !startTarget) {
@@ -285,28 +290,27 @@ export function dispatchDelivery(
 }
 
 /** A delivery the machine handles as a whole, confirmed only by its done; false is `refusal`. */
-function doneOnly<T>(
+const doneOnly = <T>(
   deliveryId: string,
   handle: ((delivery: T) => Promise<boolean>) | undefined,
   delivery: T,
   refusal: string
-): DispatchedDelivery {
-  if (!handle) {
-    return refuse(deliveryId, { outcome: 'unsupported' })
-  }
-  const done = settle(async () =>
-    (await handle(delivery)) ? { outcome: 'accepted' } : { outcome: 'refused', reason: refusal }
+): DispatchedDelivery =>
+  doneResult(
+    deliveryId,
+    handle &&
+      (async () =>
+        (await handle(delivery))
+          ? { outcome: 'accepted' }
+          : { outcome: 'refused', reason: refusal })
   )
-  return { deliveryId, received: false, done }
-}
-function doneResult(
+const doneResult = (
   deliveryId: string,
   run: (() => Promise<ConnectorDeliveryResult>) | undefined
-): DispatchedDelivery {
-  return run
+): DispatchedDelivery =>
+  run
     ? { deliveryId, received: false, done: settle(run) }
     : refuse(deliveryId, { outcome: 'unsupported' })
-}
 export function refuse(deliveryId: string, result: ConnectorDeliveryResult): DispatchedDelivery {
   return { deliveryId, received: false, done: Promise.resolve(result) }
 }
