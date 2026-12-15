@@ -30,6 +30,7 @@ export const BOT_ITEMS_OPS = [
   'openInChats',
   'needsYou',
   'markFacts',
+  'ownerStatusTargets',
   'viewRows',
   'showRows',
   'closes',
