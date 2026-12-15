@@ -119,8 +119,8 @@ describe('bot item Slack origin provenance and transactional intents', () => {
       1000
     ).uid
 
-  it('keeps cards off by default and validates canonical Slack external IDs strictly', () => {
-    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
+  it('enables cards by default and validates canonical Slack external IDs strictly', () => {
+    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(true)
     expect(canonicalSlackConversationUrl(parseCanonicalSlackExternalId(THREAD_ID)!)).toBe(
       THREAD_URL
     )
@@ -201,7 +201,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
   })
 
   it('creates zero intents for null/missing origin or legacy URL-only items and stays off when disabled', () => {
-    const { store: offStore } = openDb()
+    const { store: offStore } = openDb({ slackIntentsEnabled: false })
     const uidOff = addItem(offStore)
     expect(offStore.itemSlackOrigin(uidOff)).toEqual(MATCHING_ORIGIN)
     offStore.set(uidOff, { status: 'needs_you', comment: 'Should we deploy?' }, BOT, 2000)

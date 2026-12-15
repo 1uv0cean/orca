@@ -20,8 +20,10 @@ import {
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE
 } from '../../shared/connector-cloud-features'
+import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from '../bots/bot-item-question-origin-card'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
@@ -38,7 +40,8 @@ import { jsonBytes } from './connector-snapshot'
 // handles every share delivery (share_resolved, share_accept, share_send); said whether or not
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
-// (connector-item-links.ts).
+// (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
+// deliveries, listed only while enabled and this machine handles itemAnswer.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -171,7 +174,13 @@ export function connectorHello(
     agents: [],
     projects: [],
     promptKinds: PROMPT_KINDS,
-    features: machine.prEvent ? [...FEATURES, 'prEvents'] : FEATURES,
+    features: [
+      ...FEATURES,
+      ...(machine.prEvent ? ['prEvents'] : []),
+      ...(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED && machine.itemAnswer
+        ? [CONNECTOR_ITEM_ASK_CARD_FEATURE]
+        : [])
+    ],
     sources: SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
   }

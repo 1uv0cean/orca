@@ -8,9 +8,9 @@ import {
   type CanonicalSlackExternalId
 } from './bot-item-slack-origin'
 
-// Turned off by default until origin-thread matching, deduplication, title linking, and Slack
-// answering are reworked.
-export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
+// Kill switch for Slack item-question cards: flipping to false stops advertising `item.ask.card`
+// and suppresses new opens while still allowing authenticated retirement of existing cards.
+export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = true
 
 export function botItemQuestionOriginEnabled(deps: { enabled?: boolean }): boolean {
   return deps.enabled ?? BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED

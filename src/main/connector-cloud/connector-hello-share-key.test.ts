@@ -4,7 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CONNECTOR_CLOUD_BOT_SHARES_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE
+} from '../../shared/connector-cloud-features'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
@@ -46,5 +49,21 @@ describe('the hello and held messages', () => {
       await server.stop()
       rmSync(userDataPath, { recursive: true, force: true })
     }
+  })
+
+  it('advertises item.ask.card only when the machine handles itemAnswer', () => {
+    const withoutHandler = fakeMachine(() => null)
+    const { body: withoutBody } = connectorHello(
+      withoutHandler,
+      connectorHelloSaid(withoutHandler, null)
+    )
+    expect((isRecord(withoutBody) ? withoutBody : {}).features).not.toContain(
+      CONNECTOR_ITEM_ASK_CARD_FEATURE
+    )
+
+    const withHandler = fakeMachine(() => null)
+    withHandler.itemAnswer = async () => ({ outcome: 'accepted' })
+    const { body: withBody } = connectorHello(withHandler, connectorHelloSaid(withHandler, null))
+    expect((isRecord(withBody) ? withBody : {}).features).toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
   })
 })

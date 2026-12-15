@@ -14,6 +14,7 @@ import {
   slackChannelThreadPlace,
   type OriginThread
 } from './bot-item-question-origin-card'
+import { botRulesSections } from './bot-preamble'
 
 const THREAD_LINK: OriginThread = {
   source: 'slack',
@@ -39,11 +40,19 @@ function matchOrigin(
 }
 
 describe('botItemQuestionOrigin gating', () => {
-  it('keeps the origin-card switch off by default', () => {
-    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
-    expect(botItemQuestionOriginEnabled({})).toBe(false)
+  it('enables the origin-card switch by default while preserving the explicit off switch', () => {
+    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(true)
+    expect(botItemQuestionOriginEnabled({})).toBe(true)
     expect(botItemQuestionOriginEnabled({ enabled: false })).toBe(false)
     expect(botItemQuestionOriginEnabled({ enabled: true })).toBe(true)
+  })
+
+  it('scopes the bot preamble Slack card guidance to direct human Slack origins', () => {
+    const { rules } = botRulesSections('claude')
+    expect(rules).toContain(
+      "For an item started directly by a human in your own dedicated Slack thread or DM, Orca posts a question card there itself, so don't repeat it there; other items stay in Orca even if the chat is linked to Slack."
+    )
+    expect(rules).not.toContain("When the item's chat answers a Slack thread")
   })
 
   it('matches only when both link Slack URL and startedIn are present and byte-equal', () => {
