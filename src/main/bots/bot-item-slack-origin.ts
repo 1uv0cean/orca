@@ -83,24 +83,27 @@ export const canonicalSlackConversationUrl = (p: CanonicalSlackExternalId): stri
 const okId = (v: unknown): string | null =>
   typeof v === 'string' && v.length > 0 && v.length <= 128 ? v : null
 
+function field(obj: object, key: string): unknown {
+  return key in obj ? Reflect.get(obj, key) : undefined
+}
+
 /** Validates a stored `made.data.slackOrigin`; returns null for legacy URL-only or malformed rows. */
 export function parseBotItemSlackOrigin(value: unknown): BotItemSlackOrigin | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
-  const r = value as Record<string, unknown>
   const [accountId, hostId, botId, rootChatId, externalId] = [
-    okId(r.accountId),
-    okId(r.hostId),
-    okId(r.botId),
-    okId(r.rootChatId),
-    okId(r.externalId)
+    okId(field(value, 'accountId')),
+    okId(field(value, 'hostId')),
+    okId(field(value, 'botId')),
+    okId(field(value, 'rootChatId')),
+    okId(field(value, 'externalId'))
   ]
   return accountId &&
     hostId &&
     botId &&
     rootChatId &&
-    r.source === 'slack' &&
+    field(value, 'source') === 'slack' &&
     externalId &&
     parseCanonicalSlackExternalId(externalId)
     ? { accountId, hostId, botId, rootChatId, source: 'slack', externalId }

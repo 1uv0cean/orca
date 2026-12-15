@@ -12,7 +12,7 @@ import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
-import type { BotItemSlackOrigin } from './bot-item-slack-intents'
+import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>

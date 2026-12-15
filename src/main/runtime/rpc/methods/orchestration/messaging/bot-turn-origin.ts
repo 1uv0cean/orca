@@ -9,7 +9,7 @@ import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin
-} from '../../../../../bots/bot-item-slack-intents'
+} from '../../../../../bots/bot-item-slack-origin'
 import {
   isRootTurnRecord,
   isRootUserMessage,
