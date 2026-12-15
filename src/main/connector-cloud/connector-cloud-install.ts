@@ -35,6 +35,7 @@ import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
 } from '../bots/bot-item-answer-admission'
+import { runtimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
@@ -136,6 +137,10 @@ export function createConnectorCloud({
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
   const muteDeps = threadMuteDeps(runtime, store)
+  const slackDrain = runtimeBotItemSlackDrain(runtime)
+  runtime.botItems.slackDrain?.dispose()
+  runtime.botItems.slackDrain = slackDrain
+  void slackDrain.startRecovery()
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -143,7 +148,10 @@ export function createConnectorCloud({
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
-    onAccountSwitched: cancelConnectorConnectsForAccountChange,
+    onAccountSwitched: () => {
+      cancelConnectorConnectsForAccountChange()
+      slackDrain.resetForSwitch()
+    },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
@@ -232,6 +240,7 @@ export function createConnectorCloud({
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()
+        slackDrain.onHello()
         if (teamSharingOn()) {
           void markReachedBotShares(
             runtime.bots,
