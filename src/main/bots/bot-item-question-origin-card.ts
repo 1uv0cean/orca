@@ -10,7 +10,11 @@ import {
 import type { ConnectorChoiceRef } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
-import { slackPlaceOf, slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
+import { slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
+import {
+  parseCanonicalSlackExternalId,
+  type CanonicalSlackExternalId
+} from './bot-item-slack-origin'
 
 // Turned off by default until origin-thread matching, deduplication, title linking, and Slack
 // answering are reworked.
@@ -25,7 +29,10 @@ const MAX_BUTTON_CHOICES = Math.min(BOT_ITEM_ASK_LIMITS.options, CONNECTOR_REPLY
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123
 
-export type SlackChannelThreadPlace = NonNullable<ReturnType<typeof slackPlaceOf>>
+export type SlackChannelThreadPlace = Pick<
+  CanonicalSlackExternalId,
+  'teamId' | 'channelId' | 'threadTs'
+>
 
 export type OriginThread = Pick<
   ExternalConversationLink,
@@ -50,7 +57,17 @@ function cutChars(text: string, max: number): string {
 }
 
 const ITEM_ASK_POST_ID_PREFIX = 'item-ask:'
+const ITEM_ASK_HASHED_POST_ID_PREFIX = 'item-ask-'
 const POSITIVE_INT = /^[1-9]\d*$/
+
+/** True for any legacy item-ask card postId (valid, malformed, or hashed) so it never falls through to chat. */
+export function isBotItemAskChoicePostId(choice: ConnectorChoiceRef | undefined): boolean {
+  return Boolean(
+    choice &&
+    (choice.postId.startsWith(ITEM_ASK_POST_ID_PREFIX) ||
+      choice.postId.startsWith(ITEM_ASK_HASHED_POST_ID_PREFIX))
+  )
+}
 
 export type ParsedBotItemAskChoice = {
   uid: string
@@ -169,7 +186,7 @@ export function slackActionRef(place: SlackChannelThreadPlace, messageId?: strin
 export function slackChannelThreadPlace(
   link: Pick<ExternalConversationLink, 'source' | 'externalId'>
 ): SlackChannelThreadPlace | null {
-  return link.source === 'slack' ? slackPlaceOf(link.externalId) : null
+  return link.source === 'slack' ? parseCanonicalSlackExternalId(link.externalId) : null
 }
 
 /** The Slack thread or DM the item's own chat answers for the item's bot; null posts nothing. A
