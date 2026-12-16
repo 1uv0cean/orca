@@ -24,7 +24,7 @@ function queue(count: number, revision: string): AgentSessionQueuedMessage[] {
 it('walks the displayed cards once per changed input and never per unchanged streamed update', () => {
   const messages = queue(51, 'rev-1')
   let cardReads = 0
-  const cards = new Proxy(
+  const cards: readonly QueuedMessageCard[] = new Proxy(
     projectQueuedMessageCards(messages, [], { chatAgent: 'hermes', agentWorking: true }),
     {
       get(target, key, receiver) {
@@ -34,7 +34,7 @@ it('walks the displayed cards once per changed input and never per unchanged str
         return Reflect.get(target, key, receiver)
       }
     }
-  ) as readonly QueuedMessageCard[]
+  )
   const offer = createQueueBatchOffer()
   // Each render derives a fresh live target object from the same scalar turn.
   const render = (turnId: string) =>
@@ -69,15 +69,15 @@ it('reads no batch IDs until the payload is used, then sends the current IDs in 
     const messages = queue(count, 'rev-2')
     const projected = projectQueuedMessageCards(messages, [], { chatAgent: 'claude' })
     const sendingCard: QueuedMessageCard = { ...projected[0]!, messageId: 'local', hold: 'sending' }
-    const cards = projected.map((card) => {
+    const cards = projected.map((card): QueuedMessageCard => {
       const { messageId, ...rest } = card
-      return Object.defineProperty(rest, 'messageId', {
-        enumerable: true,
-        get: () => {
+      return {
+        ...rest,
+        get messageId() {
           idReads += 1
           return messageId
         }
-      }) as QueuedMessageCard
+      }
     })
     const offer = createQueueBatchOffer()
     const shown = offer(messages, cards, undefined)
