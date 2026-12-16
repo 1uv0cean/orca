@@ -29,6 +29,15 @@ export function useMobileUnresolvedSends(
     ids: new Map(),
     chats: new Map()
   }))
+  // Only these callbacks write the state, so each next state is built here from the last one.
+  const [latest] = useState(() => ({ current: unresolved }))
+  const commit = useCallback(
+    (next: Unresolved) => {
+      latest.current = next
+      setUnresolved(next)
+    },
+    [latest]
+  )
   // Sends the host recorded while their reply was still out: a lost reply then has nothing to wait on.
   // Kept, not consumed, so each caller handling the same lost reply finds it.
   const [echoed] = useState(() => new Set<string>())
@@ -43,23 +52,22 @@ export function useMobileUnresolvedSends(
   )
   const resolve = useCallback(
     (ids: Iterable<string>) => {
+      const previous = latest.current
+      let next: { ids: Map<string, string>; chats: Map<string, number> } | null = null
       for (const id of ids) {
         held.delete(id)
-      }
-      setUnresolved((previous) => {
-        let next: { ids: Map<string, string>; chats: Map<string, number> } | null = null
-        for (const id of ids) {
-          const chat = previous.ids.get(id)
-          if (chat !== undefined) {
-            next ??= { ids: new Map(previous.ids), chats: new Map(previous.chats) }
-            next.ids.delete(id)
-            count(next.chats, chat, -1)
-          }
+        const chat = previous.ids.get(id)
+        if (chat !== undefined) {
+          next ??= { ids: new Map(previous.ids), chats: new Map(previous.chats) }
+          next.ids.delete(id)
+          count(next.chats, chat, -1)
         }
-        return next ?? previous
-      })
+      }
+      if (next) {
+        commit(next)
+      }
     },
-    [held]
+    [commit, held, latest]
   )
   const hold = useCallback(
     (id: string, fire: () => void) => {
@@ -67,21 +75,19 @@ export function useMobileUnresolvedSends(
         return
       }
       held.add(id)
-      setUnresolved((previous) => {
-        const prior = previous.ids.get(id)
-        if (prior === sessionKey) {
-          return previous
-        }
+      const previous = latest.current
+      const prior = previous.ids.get(id)
+      if (prior !== sessionKey) {
         const chats = new Map(previous.chats)
         if (prior !== undefined) {
           count(chats, prior, -1)
         }
         count(chats, sessionKey, 1)
-        return { ids: new Map(previous.ids).set(id, sessionKey), chats }
-      })
+        commit({ ids: new Map(previous.ids).set(id, sessionKey), chats })
+      }
       holds.hold(id, fire)
     },
-    [echoed, held, holds, sessionKey]
+    [commit, echoed, held, holds, latest, sessionKey]
   )
   const settle = useCallback(
     (ids: ReadonlySet<string>) => {
