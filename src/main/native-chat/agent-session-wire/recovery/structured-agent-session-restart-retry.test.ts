@@ -368,6 +368,7 @@ it('fences a cold Claude launch if the selection changes after retry admission',
     const result = await append(input)
     otherAccount.add(id)
     const accountFence = restartResume.retryAccount(id, input.clientMessageId)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Empty registries and a fresh launch reach the account check before spawn or publication.
     const launch = resolveClaudeAcquisitionLaunch({
       input: { identity: { sessionId: id }, accountFence },
       deps: {
