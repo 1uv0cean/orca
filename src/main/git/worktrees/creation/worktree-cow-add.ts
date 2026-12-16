@@ -119,6 +119,7 @@ export async function addWorktreeWithCowTemplate(args: {
       }
     }
     if (!seeded) {
+      // Match `git worktree add`, which always runs `reset --hard --no-recurse-submodules`.
       await gitExecFileAsync(
         [...(await checkoutWorkersArgs), 'reset', '--hard', '--no-recurse-submodules'],
         {
