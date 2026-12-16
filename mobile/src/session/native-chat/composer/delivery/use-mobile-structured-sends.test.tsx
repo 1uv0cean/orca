@@ -6,8 +6,9 @@ import { registerSavedMobileNativeChatInFlightSends } from './mobile-native-chat
 import { UNCONFIRMED_SEND_DEADLINE_MS } from './unconfirmed-send-deadlines'
 import { useMobileStructuredSends, type MobileStructuredSends } from './use-mobile-structured-sends'
 
+const saveDraft = vi.hoisted(() => vi.fn())
 vi.mock('../drafts/mobile-native-chat-draft-persistence', () => ({
-  saveMobileNativeChatDraft: () => {}
+  saveMobileNativeChatDraft: saveDraft
 }))
 vi.mock('../drafts/mobile-native-chat-draft-store', () => ({
   returnMobileNativeChatInFlightSend: () => {}
@@ -161,3 +162,41 @@ it.each([51, 510])('answers for its chat without visiting %i unresolved sends', 
   })
   expect(show(base).unconfirmed).toBe(false)
 })
+
+it.each([51, 510])(
+  'changes held sends without rescanning %i unchanged queued rows and submissions',
+  (count) => {
+    let reads = 0
+    const counted = <T extends object>(rows: T[]): T[] =>
+      new Proxy(rows, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) {
+            reads += 1
+          }
+          return Reflect.get(target, key, receiver)
+        }
+      })
+    const snapshot: Args = {
+      ...base,
+      queuedMessages: counted(Array.from({ length: count }, (_, index) => echo(`q${index}`)[0]!)),
+      submissions: counted(
+        Array.from(
+          { length: count },
+          (_, index) => ({ clientMessageId: `s${index}` }) as Args['submissions'][number]
+        )
+      )
+    }
+    show(snapshot)
+    // An optimistic send the host already holds is matched once, when it is accepted.
+    act(() => sends!.accept(send('q0')))
+    expect(reads).toBeGreaterThan(0)
+    reads = 0
+    saveDraft.mockClear()
+    act(() => sends!.holdUnconfirmed('unmatched', () => {}))
+    expect(sends!.unconfirmed).toBe(true)
+    // Its lost reply holds nothing and wakes no second pass over the host rows.
+    act(() => sends!.holdUnconfirmed('q0', () => {}))
+    expect(show(snapshot).unconfirmed).toBe(true)
+    expect([reads, saveDraft.mock.calls.length]).toEqual([0, 0])
+  }
+)

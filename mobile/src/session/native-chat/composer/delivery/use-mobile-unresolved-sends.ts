@@ -26,6 +26,8 @@ export function useMobileUnresolvedSends(
     ids: new Map(),
     chats: new Map()
   }))
+  // Sends the host recorded while their reply was still out: a lost reply then has nothing to wait on.
+  const [echoed] = useState(() => new Set<string>())
   const resolve = useCallback((ids: Iterable<string>) => {
     setUnresolved((previous) => {
       let next: { ids: Map<string, string>; chats: Map<string, number> } | null = null
@@ -42,6 +44,9 @@ export function useMobileUnresolvedSends(
   }, [])
   const hold = useCallback(
     (id: string, fire: () => void) => {
+      if (echoed.delete(id)) {
+        return
+      }
       setUnresolved((previous) => {
         const prior = previous.ids.get(id)
         if (prior === sessionKey) {
@@ -56,7 +61,7 @@ export function useMobileUnresolvedSends(
       })
       holds.hold(id, fire)
     },
-    [holds, sessionKey]
+    [echoed, holds, sessionKey]
   )
   const settle = useCallback(
     (ids: ReadonlySet<string>) => {
@@ -67,12 +72,27 @@ export function useMobileUnresolvedSends(
     },
     [holds, resolve]
   )
+  /** The host recorded these before their replies came: a lost reply for one then holds nothing. */
+  const noteEchoes = useCallback(
+    (
+      sends: readonly { clientMessageId: string; phase?: string }[],
+      settled: ReadonlySet<string>
+    ) => {
+      for (const send of sends) {
+        if (settled.has(send.clientMessageId) && send.phase !== 'recorded') {
+          echoed.add(send.clientMessageId)
+        }
+      }
+    },
+    [echoed]
+  )
+  const replied = useCallback((id: string) => echoed.delete(id), [echoed])
   return {
     hold,
     settle,
     resolve,
-    /** Every held or still-asked send, whichever chat: a new one makes the settle check run again. */
-    held: unresolved.ids,
+    noteEchoes,
+    replied,
     unconfirmed: unresolved.chats.has(sessionKey)
   }
 }
