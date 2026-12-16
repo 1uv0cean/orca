@@ -76,6 +76,7 @@ afterEach(async () => {
 })
 
 describe('diverged upstream probe memo', () => {
+  // #69102 added duplicate fetches and history walks to Pull and Sync.
   it.each([
     ['Pull', false],
     ['Pull', true],
@@ -91,10 +92,10 @@ describe('diverged upstream probe memo', () => {
     const spawned = recordGit()
     const sync = action === 'Sync'
     if (sync) {
-      await gitFetch(work)
+      await gitFetch(work, undefined, {}, true)
       await getUpstreamStatus(work)
     }
-    await gitPull(work)
+    await gitPull(work, undefined, {}, sync)
     if (sync) {
       const status = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
       expect(status).toMatchObject({ ahead: rebase ? 1 : 2, behind: 0 })
@@ -111,6 +112,35 @@ describe('diverged upstream probe memo', () => {
     expect(git(work, ['rev-parse', rebase ? 'HEAD^' : 'HEAD^2'])).toBe(
       git(work, ['rev-parse', 'origin/feature'])
     )
+  })
+
+  it('stops Sync if attributes change after the preflight and expose twins', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    const attributes = join(work, '.git', 'info', 'attributes')
+    await mkdir(join(work, '.git', 'info'), { recursive: true })
+    await writeFile(attributes, 'feature.txt -diff\n')
+    settle()
+    const spawned = recordGit()
+    await gitFetch(work, undefined, {}, true)
+    const checked = await getUpstreamStatus(work)
+    expect(checked.hasPatchIdCollision).toBeUndefined()
+    await rm(attributes)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow('Sync stopped')
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(checked.headOid)
+    expect(walks(spawned)).toBe(2)
+  })
+
+  it('stops Sync on a failed cherry walk without retrying or moving HEAD', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    const head = git(work, ['rev-parse', 'HEAD'])
+    const spawned = recordGit(true)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow('Sync stopped')
+    expect(walks(spawned)).toBe(1)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(head)
   })
 
   it('walks patch ids once per pair of tips and again when either tip moves', async () => {

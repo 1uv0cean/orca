@@ -85,9 +85,8 @@ export function SourceControlCommitSurface({
     operationView
   } = model
   const commitMessage = useStore(operationView, (s) => s.draft)
-  const upstreamName = remoteStatusForActions?.upstreamName
   const divergedTwinsNotice = divergedTwinsNextStep
-    ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, upstreamName)
+    ? localizedDivergedTwinsNextStep(divergedTwinsNextStep, remoteStatusForActions)
     : null
   // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
   // warning line already names its next step; matching on text would break on a language switch.

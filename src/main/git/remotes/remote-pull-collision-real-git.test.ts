@@ -3,7 +3,10 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
+import {
+  hasUpstreamPatchIdCollision,
+  pullMergeCommand
+} from '../../../shared/git/remotes/git-upstream-status'
 import * as gitExec from '../command-runner/git-exec-file'
 import {
   getUpstreamStatus,
@@ -80,6 +83,26 @@ describe('Pull and Sync against real git', () => {
 
     await gitPull(work)
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(status.upstreamOid)
+  })
+
+  it('keeps twin and fast-forward recovery on the published branch when topic tracks main', async () => {
+    git(work, ['push', '-q', 'origin', 'HEAD:main'])
+    git(work, ['branch', '--set-upstream-to=origin/main', 'topic'])
+    git(work, ['config', 'pull.ff', 'only'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'a b\n')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'ab\n')
+    await gitFetch(work)
+    const status = await getUpstreamStatus(work)
+    expect(status.hasPatchIdCollision).toBe(true)
+    const explicit = await getUpstreamStatus(work, { remoteName: 'origin', branchName: 'topic' })
+    expect(explicit.pullTarget).toEqual({ remoteName: 'origin', branchName: 'topic' })
+    const command = pullMergeCommand(status.pullTarget)
+    expect(command).toBe('git pull --no-rebase --no-ff --end-of-options origin topic')
+    await expect(gitPull(work)).rejects.toThrow(command)
+    expect(() => git(work, command.split(' ').slice(1))).toThrow()
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
   })
 
   it('keeps ordinary pull.rebase=true pulls unchanged when commits do not collide', async () => {

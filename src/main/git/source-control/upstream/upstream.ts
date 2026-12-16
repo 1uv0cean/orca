@@ -29,11 +29,17 @@ async function readUpstreamStatus(
   try {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      return await getPublishTargetStatus(
+      const status = await getPublishTargetStatus(
         (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
         target,
         (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
       )
+      return status.hasPatchIdCollision
+        ? {
+            ...status,
+            pullTarget: { remoteName: target.remoteName, branchName: target.branchName }
+          }
+        : status
     }
     return await getEffectiveGitUpstreamStatus(
       (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),

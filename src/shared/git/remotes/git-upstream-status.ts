@@ -1,3 +1,4 @@
+import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argument-quoting'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 
 export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
@@ -36,6 +37,7 @@ export function preserveVerifiedDivergenceFields(
   return {
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
+    ...(prev.pullTarget ? { pullTarget: prev.pullTarget } : {}),
     ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
     ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
@@ -65,4 +67,22 @@ export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefine
 // Create PR auto-prepare can fast-forward only behind-only branches with no local unique commits; share eligibility with intent resolution.
 export function isBehindOnlyUpstream(status: GitUpstreamStatus | undefined): boolean {
   return status?.hasUpstream === true && status.ahead === 0 && status.behind > 0
+}
+
+export function syncComparisonInconclusive(status: GitUpstreamStatus): boolean {
+  return (
+    status.ahead > 0 &&
+    status.behind > 0 &&
+    (!status.headOid || !status.upstreamOid || status.behindCommitsArePatchEquivalent === undefined)
+  )
+}
+
+export const MERGE_COMMAND = 'git pull --no-rebase --no-ff'
+
+export function pullMergeCommand(target?: GitUpstreamStatus['pullTarget']): string {
+  if (!target) {
+    return MERGE_COMMAND
+  }
+  const args = [target.remoteName, target.branchName].map(quotePosixShellUnlessPlainNoAt)
+  return `${MERGE_COMMAND} --end-of-options ${args.join(' ')}`
 }

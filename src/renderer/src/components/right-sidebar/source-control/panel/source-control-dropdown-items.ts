@@ -231,7 +231,7 @@ export function resolveDropdownItems(
       'auto.components.right.sidebar.source.control.dropdown.items.statusPullFirst',
       'Pull first'
     ),
-    title: localizedDivergedTwinsNextStep('pull', ctx.upstreamStatus?.upstreamName),
+    title: localizedDivergedTwinsNextStep('pull', ctx.upstreamStatus),
     statusTone: undefined,
     idle: undefined
   })

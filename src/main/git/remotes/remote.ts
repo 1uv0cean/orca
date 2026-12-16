@@ -1,3 +1,11 @@
+import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstream-probe'
+import { getPublishTargetStatus } from '../../../shared/git/remotes/git-publish-target-status'
+import {
+  pullMergeCommand,
+  syncComparisonInconclusive,
+  hasUpstreamPatchIdCollision,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../shared/git/remotes/git-upstream-status'
 import {
   normalizeGitErrorMessage,
   runPullWithDivergenceFallback
@@ -5,7 +13,9 @@ import {
 import type { GitPullResult } from '../../../shared/git/status/git-status-types'
 import {
   type GitCommandRunner,
-  resolveEffectiveGitUpstream
+  resolveEffectiveGitUpstream,
+  resolveSyncUpstream,
+  getGitUpstreamStatusForUpstreamName
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -119,21 +129,50 @@ async function gitPullWithArgs(
   worktreePath: string,
   pullArgs: string[],
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  afterFetch = false
 ): Promise<GitPullResult> {
   // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
   const operation = await readOperationInProgress(worktreePath, options)
   if (operation) {
     throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
   }
+  let pullTarget: GitPushTarget | null = null
   try {
     const execOptions = gitOptionsForWorktree(worktreePath, options)
     const runGit: GitCommandRunner = (args) => gitExecFileAsync(args, execOptions)
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
-    const upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
-    const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
+    const sync = afterFetch && !target ? await resolveSyncUpstream(runGit) : undefined
+    const upstream = target
+      ? null
+      : sync
+        ? sync.upstream
+        : await resolveEffectiveGitUpstream(runGit)
+    if (afterFetch) {
+      const probe = (ref: string) => probeDivergedUpstream(worktreePath, ref, options, sync?.tips)
+      const status = target
+        ? await getPublishTargetStatus(runGit, target, probe)
+        : upstream
+          ? await getGitUpstreamStatusForUpstreamName(
+              runGit,
+              upstream,
+              probe,
+              undefined,
+              sync?.tips
+            )
+          : null
+      if (
+        !status?.hasUpstream ||
+        syncComparisonInconclusive(status) ||
+        hasUpstreamPatchIdCollision(status) ||
+        shouldForcePushWithLeaseForUpstream(status)
+      ) {
+        throw new Error('Sync stopped. Review the diverged branches before pushing.')
+      }
+    }
+    pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
     // git pull strips --end-of-options before invoking child git fetch; reject option-like names.
     if (
       pullTarget &&
@@ -150,7 +189,15 @@ async function gitPullWithArgs(
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
   } catch (error) {
-    throw new Error(normalizeGitErrorMessage(error, 'pull'))
+    const message = normalizeGitErrorMessage(error, 'pull')
+    if (
+      pullTarget &&
+      pullArgs.length === 0 &&
+      /^fatal: Not possible to fast-forward\b/i.test(message)
+    ) {
+      throw new Error(`${message} ${pullMergeCommand(pullTarget)}`)
+    }
+    throw new Error(message)
   } finally {
     gitDiffReadDedupe.clear()
     invalidateGitStatusReads([worktreePath])
@@ -164,7 +211,7 @@ export async function gitPull(
   worktreePath: string,
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {},
-  _afterFetch?: boolean
+  afterFetch?: boolean
 ): Promise<GitPullResult> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
@@ -175,7 +222,7 @@ export async function gitPull(
       runWithGitWorktreeOperationLock(
         worktreePath,
         options.signal,
-        () => gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options),
+        () => gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options, afterFetch),
         lifetime.waitForWriters
       ),
     lifetime.waitForWriters

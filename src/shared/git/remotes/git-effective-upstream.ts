@@ -59,34 +59,32 @@ export async function splitRemoteBranchNameByKnownRemote(
   }
 }
 
+// Git disambiguates shadowed names in --abbrev-ref. Split the full ref and retain the short name for Git.
+function parseConfiguredUpstream(stdout: string): EffectiveGitUpstream | null {
+  const [fullName = '', upstreamName = ''] = stdout.split(/\r?\n/).map((line) => line.trim())
+  if (!upstreamName) {
+    return null
+  }
+  const localBranchName = stripRefPrefix(fullName, 'refs/heads/')
+  const parsed =
+    localBranchName === null
+      ? splitRemoteBranchName(stripRefPrefix(fullName, 'refs/remotes/') ?? upstreamName)
+      : null
+  return {
+    upstreamName,
+    remoteName: parsed?.remoteName ?? null,
+    branchName: parsed?.branchName ?? localBranchName ?? upstreamName,
+    isConfiguredUpstream: true
+  }
+}
+
+const upstreamArgs = ['--symbolic-full-name', 'HEAD@{u}', '--abbrev-ref', 'HEAD@{u}']
+
 async function getConfiguredUpstream(
   runGit: GitCommandRunner
 ): Promise<EffectiveGitUpstream | null> {
   try {
-    // Why: --abbrev-ref prints remotes/origin/main when a local branch or tag is named origin/main,
-    // so split the full ref and keep Git's unambiguous short name for revision arguments.
-    const { stdout } = await runGit([
-      'rev-parse',
-      '--symbolic-full-name',
-      'HEAD@{u}',
-      '--abbrev-ref',
-      'HEAD@{u}'
-    ])
-    const [fullName = '', upstreamName = ''] = stdout.split(/\r?\n/).map((line) => line.trim())
-    if (!upstreamName) {
-      return null
-    }
-    const localBranchName = stripRefPrefix(fullName, 'refs/heads/')
-    const parsed =
-      localBranchName === null
-        ? splitRemoteBranchName(stripRefPrefix(fullName, 'refs/remotes/') ?? upstreamName)
-        : null
-    return {
-      upstreamName,
-      remoteName: parsed?.remoteName ?? null,
-      branchName: parsed?.branchName ?? localBranchName ?? upstreamName,
-      isConfiguredUpstream: true
-    }
+    return parseConfiguredUpstream((await runGit(['rev-parse', ...upstreamArgs])).stdout)
   } catch (error) {
     if (isNoUpstreamError(error)) {
       return null
@@ -190,6 +188,38 @@ export async function resolveEffectiveGitUpstream(
   return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
 
+// Sync must check the current tips under the write lock. Read both with the normal upstream metadata.
+export async function resolveSyncUpstream(runGit: GitCommandRunner) {
+  try {
+    const { stdout } = await runGit([
+      'rev-parse',
+      'HEAD^{commit}',
+      'HEAD@{u}^{commit}',
+      '--symbolic-full-name',
+      'HEAD',
+      ...upstreamArgs
+    ])
+    const [headOid, upstreamOid, head, ...refs] = stdout.trim().split(/\r?\n/)
+    const configured = parseConfiguredUpstream(refs.join('\n'))
+    if (
+      !configured ||
+      !head?.startsWith('refs/heads/') ||
+      refs.length !== 2 ||
+      ![headOid, upstreamOid].every((oid) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid))
+    ) {
+      throw new Error('Sync stopped. Review the diverged branches before pushing.')
+    }
+    const branch = stripRefPrefix(head, 'refs/heads/')
+    const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, branch, configured)
+    return { upstream, tips: upstream?.isConfiguredUpstream ? { headOid, upstreamOid } : undefined }
+  } catch (error) {
+    if (!isNoUpstreamError(error)) {
+      throw error
+    }
+    return { upstream: await resolveEffectiveGitUpstream(runGit) }
+  }
+}
+
 export async function getEffectiveGitUpstreamStatus(
   execGit: GitCommandRunner,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
@@ -250,7 +280,8 @@ export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
   upstream: string | EffectiveGitUpstream,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
-  currentBranchName?: string
+  currentBranchName?: string,
+  tips?: { headOid: string; upstreamOid: string }
 ): Promise<GitUpstreamStatus> {
   const upstreamName = typeof upstream === 'string' ? upstream : upstream.upstreamName
   // Synthetic upstream names can be shadowed by a local branch or tag.
@@ -258,7 +289,8 @@ export async function getGitUpstreamStatusForUpstreamName(
     typeof upstream !== 'string' && !upstream.isConfiguredUpstream
       ? getPublishTargetRemoteRef(upstream)
       : upstreamName
-  const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${ref}`])
+  const range = tips ? `${tips.headOid}...${tips.upstreamOid}` : `HEAD...${ref}`
+  const { stdout } = await runGit(['rev-list', '--left-right', '--count', range])
   const counts = parseGitRevListAheadBehindCounts(stdout)
   if (counts.status === 'unexpected-field-count') {
     throw new Error(`Unexpected git rev-list output: ${JSON.stringify(stdout)}`)
@@ -280,6 +312,11 @@ export async function getGitUpstreamStatusForUpstreamName(
   return {
     hasUpstream: true,
     upstreamName,
+    ...(typeof upstream !== 'string' &&
+    !upstream.isConfiguredUpstream &&
+    diverged?.hasPatchIdCollision
+      ? { pullTarget: { remoteName: upstream.remoteName, branchName: upstream.branchName } }
+      : {}),
     ahead: counts.ahead,
     behind: counts.behind,
     ...(diverged

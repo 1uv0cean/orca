@@ -1,3 +1,4 @@
+import { MERGE_COMMAND } from '../../../../../shared/git/remotes/git-upstream-status'
 import { translate } from '@/i18n/i18n'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -198,20 +199,24 @@ export function resolveRemoteOperationErrorMessage(
         ? 'fastForward'
         : 'pull'
 
+  const isPushLikeOperation =
+    options?.isPush || options?.isForcePush || options?.publish || options?.isSyncPushStage
+  if (options?.isSync && message === 'Sync stopped. Review the diverged branches before pushing.') {
+    return new SyncRequiresReviewError().message
+  }
   if (
     (pullLikeOperation === 'pull' || pullLikeOperation === 'sync') &&
-    !options?.publish &&
-    !options?.isPush &&
-    !options?.isForcePush &&
+    !isPushLikeOperation &&
     !options?.isFetch &&
-    !options?.isSyncPushStage &&
     /^fatal: Not possible to fast-forward\b/i.test(message)
   ) {
+    const start = message.indexOf(MERGE_COMMAND)
     return operationFailedWithDetail(
       pullLikeOperation,
       translate(
         'sourceControl.remoteError.pullFastForwardOnly',
-        'Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
+        'Your git pull is set to fast-forward only. Run {{command}} in a terminal to merge.',
+        { command: start === -1 ? MERGE_COMMAND : message.slice(start) }
       )
     )
   }
@@ -240,8 +245,6 @@ export function resolveRemoteOperationErrorMessage(
     }
   }
 
-  const isPushLikeOperation =
-    options?.isPush || options?.isForcePush || options?.publish || options?.isSyncPushStage
   if (isPushLikeOperation && isPushHookFailure(message)) {
     const operation: PushLikeOperation = options?.publish
       ? 'publish'

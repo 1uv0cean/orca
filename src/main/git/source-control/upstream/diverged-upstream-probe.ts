@@ -186,7 +186,8 @@ async function walkDivergedUpstream(
 export async function probeDivergedUpstream(
   worktreePath: string,
   upstreamName: string,
-  options: UpstreamGitExecOptions = {}
+  options: UpstreamGitExecOptions = {},
+  resolvedTips?: { headOid: string; upstreamOid: string }
 ): Promise<DivergedUpstreamProbe> {
   const probeMode = options.divergedProbeMode ?? 'exact'
   let sawPatchIdMatch = false
@@ -200,7 +201,7 @@ export async function probeDivergedUpstream(
       readDivergedProbeScopeBounded(worktreePath, scopeOptions)
     const [scope, tips] = await Promise.all([
       readScope(),
-      readDivergedTipOids(worktreePath, upstreamName, options)
+      resolvedTips ?? readDivergedTipOids(worktreePath, upstreamName, options)
     ])
     if (!tips) {
       return probeMode === 'fast' ? {} : { behindCommitsArePatchEquivalent: false }

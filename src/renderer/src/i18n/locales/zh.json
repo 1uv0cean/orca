@@ -27350,8 +27350,8 @@
         "pull": "拉取被阻止 — 请先移动、移除或添加未跟踪文件"
       },
       "authenticationFailed": "身份验证失败。请检查远程凭据",
-      "pullFastForwardOnly": "你的 git pull 已设为仅允许 fast-forward。请在终端运行 git pull --no-rebase --no-ff 以合并。",
-      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。要保留两个版本，请在终端运行 git pull --no-rebase --no-ff；要保留你的版本，请强制推送。",
+      "pullFastForwardOnly": "你的 git pull 已设为仅允许 fast-forward。请在终端运行 {{command}} 以合并。",
+      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。要保留两个版本，请在终端运行 {{command}}；要保留你的版本，请强制推送。",
       "divergedTwinsForcePush": "变基后请强制推送以更新 {{upstream}}。"
     },
     "submodule": {

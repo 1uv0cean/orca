@@ -22,6 +22,7 @@ import {
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
 import {
+  syncComparisonInconclusive,
   hasUpstreamPatchIdCollision,
   shouldForcePushWithLeaseForUpstream
 } from '../../../../../../shared/git/remotes/git-upstream-status'
@@ -41,13 +42,17 @@ export function createGitRemoteSync(
         await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
-        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
+        if (
+          shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) ||
+          divergedTwins ||
+          syncComparisonInconclusive(upstreamStatusBeforePull)
+        ) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
           throw new SyncRequiresReviewError(
             divergedTwins
-              ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull.upstreamName)
+              ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull)
               : undefined
           )
         }

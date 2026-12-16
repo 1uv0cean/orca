@@ -27363,8 +27363,8 @@
         "pull": "Pull blockiert — nicht versionierte Dateien zuerst verschieben, entfernen oder hinzufügen."
       },
       "authenticationFailed": "Authentifizierung fehlgeschlagen. Die Zugangsdaten für das Remote prüfen.",
-      "pullFastForwardOnly": "Dein git pull ist auf Nur-Fast-Forward eingestellt. Führe git pull --no-rebase --no-ff in einem Terminal aus, um zusammenzuführen.",
-      "divergedTwinsPull": "{{upstream}} hat eine andere Version deines Commits. Führe git pull --no-rebase --no-ff im Terminal aus, um beide zu behalten, oder nutze „Push erzwingen“, um deine zu behalten.",
+      "pullFastForwardOnly": "Dein git pull ist auf Nur-Fast-Forward eingestellt. Führe {{command}} in einem Terminal aus, um zusammenzuführen.",
+      "divergedTwinsPull": "{{upstream}} hat eine andere Version deines Commits. Führe {{command}} im Terminal aus, um beide zu behalten, oder nutze „Push erzwingen“, um deine zu behalten.",
       "divergedTwinsForcePush": "Nutze „Push erzwingen“, um {{upstream}} nach dem Rebase zu aktualisieren."
     },
     "submodule": {

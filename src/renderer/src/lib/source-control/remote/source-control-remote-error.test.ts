@@ -1,3 +1,5 @@
+import { pullMergeCommand } from '../../../../../shared/git/remotes/git-upstream-status'
+import { mergeCommandInMessage } from './render-pull-error'
 import { describe, expect, it } from 'vitest'
 import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
 
@@ -15,6 +17,18 @@ describe('resolveRemoteOperationErrorMessage', () => {
     expect(
       resolveRemoteOperationErrorMessage(refusal, { isSync: true, isSyncPushStage: true })
     ).not.toContain(command)
+  })
+
+  it('keeps the remote and quoted branch intact across a refusal and clipboard extraction', () => {
+    const command = pullMergeCommand({ remoteName: 'team/fork', branchName: 'fix/a;echo$HOME' })
+    expect(command).toBe(
+      "git pull --no-rebase --no-ff --end-of-options team/fork 'fix/a;echo$HOME'"
+    )
+    const error = new Error(`fatal: Not possible to fast-forward, aborting. ${command}`)
+    expect(mergeCommandInMessage(resolveRemoteOperationErrorMessage(error))).toBe(command)
+    expect(
+      mergeCommandInMessage('git pull --no-rebase --no-ff --end-of-options origin bad;echo')
+    ).toBeNull()
   })
 
   it.each([

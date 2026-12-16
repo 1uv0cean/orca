@@ -1,3 +1,5 @@
+import { pullMergeCommand } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 import {
   resolveSourceControlDesktopCommitAreaPrimaryActionDecision,
   resolveSourceControlPrimaryActionDecision
@@ -275,10 +277,10 @@ function resolvePrimaryActionTitle(
 /** Next step for whitespace-twin divergence; the panel shows it under the action, Sync's stop reuses it. */
 export function localizedDivergedTwinsNextStep(
   step: DivergedTwinsNextStep,
-  upstreamName: string | undefined
+  status: GitUpstreamStatus | undefined
 ): string {
   const upstream =
-    upstreamName ??
+    status?.upstreamName ??
     translate(
       'auto.components.right.sidebar.source.control.dropdown.items.remoteBranchFallback',
       'the remote branch'
@@ -286,8 +288,8 @@ export function localizedDivergedTwinsNextStep(
   return step === 'pull'
     ? translate(
         'sourceControl.remoteError.divergedTwinsPull',
-        '{{upstream}} has another version of your commit. Run git pull --no-rebase --no-ff in a terminal to keep both, or Force Push to keep yours.',
-        { upstream }
+        '{{upstream}} has another version of your commit. Run {{command}} in a terminal to keep both, or Force Push to keep yours.',
+        { upstream, command: pullMergeCommand(status?.pullTarget) }
       )
     : translate(
         'sourceControl.remoteError.divergedTwinsForcePush',

@@ -27366,8 +27366,8 @@
         "pull": "Pull blocked — move, remove, or add untracked files first."
       },
       "authenticationFailed": "Authentication failed. Check your remote credentials.",
-      "pullFastForwardOnly": "Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.",
-      "divergedTwinsPull": "{{upstream}} has another version of your commit. Run git pull --no-rebase --no-ff in a terminal to keep both, or Force Push to keep yours.",
+      "pullFastForwardOnly": "Your git pull is set to fast-forward only. Run {{command}} in a terminal to merge.",
+      "divergedTwinsPull": "{{upstream}} has another version of your commit. Run {{command}} in a terminal to keep both, or Force Push to keep yours.",
       "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
     },
     "submodule": {

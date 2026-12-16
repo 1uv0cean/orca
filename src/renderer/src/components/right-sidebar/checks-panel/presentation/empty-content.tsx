@@ -14,7 +14,10 @@ import {
   shouldShowChecksPanelPublishBranchAction
 } from './checks-panel-empty-state'
 import { openChecksPanelHostedReviewUrl } from '../review-actions/checks-panel-hosted-review-click-routing'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import {
+  pullMergeCommand,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../../../../shared/git/remotes/git-upstream-status'
 import { ChecksPanelBranchActionButtons } from './checks-panel-branch-action-buttons'
 import { isRateLimitRefresh } from '../review-state/checks-panel-review-state-model'
 import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
@@ -78,26 +81,16 @@ export function ChecksPanelEmptyContent({
     panelContextKey,
     prAiGenerationEnabled,
     prBase,
-    prBaseQuery,
-    prBaseResults,
-    prBaseSearchError,
-    prBaseSearchPending,
     prBody,
     prDraft,
-    prGenerateDisabled,
-    prGenerateDisabledReason,
-    prGenerateError,
     prGenerating,
     prNumber,
-    prRepoDefaultBaseRef,
-    prStackedCreationSupported,
     prTitle,
     prRefreshState,
     publishActionHasUncommittedChanges,
     publishActionRemoteStatus,
     setEmptyRefreshing,
     sourceControlAiActionsVisible,
-    stackParentReview,
     suppressedGitHubPR
   } = model
   if (!activeWorktree) {
@@ -224,6 +217,7 @@ export function ChecksPanelEmptyContent({
       emptyRefreshInput?.status === 'error' || isRateLimitRefresh(emptyRefreshInput)
         ? null
         : manualRefreshError
+    const mergeCommand = pullMergeCommand(publishActionRemoteStatus?.pullTarget)
     const emptyStateCopy = refreshFailure
       ? {
           title: t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed'),
@@ -269,7 +263,7 @@ export function ChecksPanelEmptyContent({
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           {reviewShowPullBranch && !refreshFailure
-            ? renderPullError(emptyStateCopy.description, false)
+            ? renderPullError(emptyStateCopy.description, mergeCommand)
             : emptyStateCopy.description}
         </div>
         {!refreshFailure && reviewState.detail ? (
@@ -293,7 +287,7 @@ export function ChecksPanelEmptyContent({
               provider={hostedReviewCreateProvider}
               branch={branch}
               base={prBase}
-              repoDefaultBase={prRepoDefaultBaseRef}
+              repoDefaultBase={model.prRepoDefaultBaseRef}
               setBase={handlePrBaseChange}
               title={prTitle}
               setTitle={handlePrTitleChange}
@@ -301,19 +295,19 @@ export function ChecksPanelEmptyContent({
               setBody={model.setPrBody}
               draft={prDraft}
               setDraft={model.setPrDraft}
-              stackedCreationSupported={prStackedCreationSupported}
-              stackParentReview={stackParentReview}
-              baseQuery={prBaseQuery}
+              stackedCreationSupported={model.prStackedCreationSupported}
+              stackParentReview={model.stackParentReview}
+              baseQuery={model.prBaseQuery}
               setBaseQuery={model.setPrBaseQuery}
-              baseResults={prBaseResults}
+              baseResults={model.prBaseResults}
               setBaseResults={model.setPrBaseResults}
-              baseSearchPending={prBaseSearchPending}
-              baseSearchError={prBaseSearchError}
+              baseSearchPending={model.prBaseSearchPending}
+              baseSearchError={model.prBaseSearchError}
               aiGenerationEnabled={sourceControlAiActionsVisible && prAiGenerationEnabled}
               generating={prGenerating}
-              generateDisabled={prGenerateDisabled}
-              generateDisabledReason={prGenerateDisabledReason}
-              generateError={prGenerateError}
+              generateDisabled={model.prGenerateDisabled}
+              generateDisabledReason={model.prGenerateDisabledReason}
+              generateError={model.prGenerateError}
               createError={createPrError}
               isCreating={isCreatingPr}
               pushBeforeCreate={shouldPushBeforeCreateReview}
@@ -352,7 +346,9 @@ export function ChecksPanelEmptyContent({
               onPull={model.handlePullBranch}
               onForcePush={model.handleForcePushBranch}
             />
-            {reviewShowPullBranch && !refreshFailure && <CopyMergeCommandButton />}
+            {reviewShowPullBranch && !refreshFailure && (
+              <CopyMergeCommandButton command={mergeCommand} />
+            )}
             {reviewShowOpenReview && reviewState.openReviewUrl ? (
               <Button
                 size="xs"
