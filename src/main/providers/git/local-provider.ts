@@ -158,14 +158,12 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         forceWithLease: pushOptions?.forceWithLease === true,
         ...interactive
       }),
-    pullBranch: (worktreePath, pushTarget, afterFetch) =>
-      gitPull(worktreePath, pushTarget, interactive, afterFetch),
+    pullBranch: (worktreePath, pushTarget) => gitPull(worktreePath, pushTarget, interactive),
     fastForwardBranch: (worktreePath, pushTarget) =>
       gitFastForward(worktreePath, pushTarget, interactive),
     rebaseFromBase: (worktreePath, baseRef) =>
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
-    fetchRemote: (worktreePath, pushTarget, forSync) =>
-      gitFetch(worktreePath, pushTarget, interactive, forSync),
+    fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
     syncForkDefaultBranch: (worktreePath, expectedUpstream, resolveForkParent) =>
       gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
         ...interactive,
