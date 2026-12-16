@@ -15,7 +15,7 @@ export function CopyMergeCommandButton(): React.JSX.Element {
         ? t('auto.components.right.sidebar.checks.panel.content.1e53e45072', 'Copied')
         : status === 'failed'
           ? t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy")
-          : t('auto.components.right.sidebar.checks.panel.content.084c516efb', 'Copy commands')}
+          : t('auto.components.right.sidebar.checks.panel.content.084c516efb', 'Copy Commands')}
     </Button>
   )
 }
