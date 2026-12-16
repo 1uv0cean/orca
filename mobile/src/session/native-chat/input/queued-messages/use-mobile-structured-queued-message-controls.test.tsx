@@ -6,16 +6,14 @@ import { agentSessionFailureWords } from '../../../../../../src/shared/agent-ses
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
+import type * as QueueBatch from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
 // Counts offers built, payloads built and cache releases at the shared offer's boundary.
 const counts = vi.hoisted(() => ({ offers: 0, builds: 0, clears: 0 }))
 vi.mock(
   '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch',
   async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import('../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch')
-      >()
+    const actual = await importOriginal<typeof QueueBatch>()
     return {
       ...actual,
       createQueueBatchOffer: () => {
