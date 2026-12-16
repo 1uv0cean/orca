@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { registerSavedMobileNativeChatInFlightSends } from './mobile-native-chat-in-flight-sends'
 import { UNCONFIRMED_SEND_DEADLINE_MS } from './unconfirmed-send-deadlines'
@@ -131,27 +132,26 @@ it.each([51, 510])('answers for its chat without visiting %i unresolved sends', 
       sends!.holdUnconfirmed(`lost-${index}`, () => {})
     }
   })
-  // Entries visited in maps holding the unresolved sends, through any iteration.
-  let visits = 0
-  const proto = Map.prototype as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>
-  const spied = ['keys', 'values', 'entries', 'forEach', Symbol.iterator] as const
-  const originals = spied.map((name) => proto[name]!)
-  spied.forEach((name, index) => {
-    proto[name] = function (this: unknown, ...input: unknown[]) {
-      // Only the unresolved sends count: React's own bookkeeping maps are tiny.
-      const size = (this as Map<unknown, unknown>).size
-      visits += size >= count ? size : 0
-      return originals[index]!.apply(this, input)
-    }
-  })
-  try {
-    for (let render = 0; render < 100; render += 1) {
-      expect(show(base).unconfirmed).toBe(true)
-    }
-  } finally {
-    spied.forEach((name, index) => {
-      proto[name] = originals[index]!
-    })
+  // Every Map iteration, by the map it walked.
+  const spies = [
+    vi.spyOn(Map.prototype, 'keys'),
+    vi.spyOn(Map.prototype, 'values'),
+    vi.spyOn(Map.prototype, 'entries'),
+    vi.spyOn(Map.prototype, 'forEach'),
+    vi.spyOn(Map.prototype, Symbol.iterator)
+  ]
+  for (let render = 0; render < 100; render += 1) {
+    expect(show(base).unconfirmed).toBe(true)
+  }
+  // Only maps holding the unresolved sends count: React's own bookkeeping maps are tiny.
+  const visits = spies
+    .flatMap((spy) => spy.mock.contexts)
+    .reduce<number>(
+      (total, map) => total + (map instanceof Map && map.size >= count ? map.size : 0),
+      0
+    )
+  for (const spy of spies) {
+    spy.mockRestore()
   }
   expect(visits).toBe(0)
   // Another chat has none; a late echo for one send leaves the rest; the hand-back ends them all.
@@ -180,10 +180,16 @@ it.each([51, 510])(
       ...base,
       queuedMessages: counted(Array.from({ length: count }, (_, index) => echo(`q${index}`)[0]!)),
       submissions: counted(
-        Array.from(
-          { length: count },
-          (_, index) => ({ clientMessageId: `s${index}` }) as Args['submissions'][number]
-        )
+        Array.from({ length: count }, (_, index): AgentJournalSubmission => ({
+          clientMessageId: `s${index}`,
+          fence: 1,
+          payloadFingerprint: '',
+          dispatchState: 'accepted',
+          providerItemId: null,
+          reason: null,
+          submittedAt: 0,
+          resolvedAt: 0
+        }))
       )
     }
     show(snapshot)

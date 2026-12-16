@@ -1,6 +1,8 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureWords } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
@@ -25,15 +27,21 @@ vi.mock(
           if (!counted) {
             counts.offers += 1
             const build = result.buildBatch
-            counted = build
-              ? ({
-                  mode: result.mode,
-                  buildBatch: () => {
-                    counts.builds += 1
-                    return build()
+            const mode = result.mode
+            const countedBuild = () => {
+              counts.builds += 1
+              return build!()
+            }
+            counted =
+              build && mode
+                ? {
+                    mode,
+                    buildBatch: countedBuild,
+                    get batch() {
+                      return countedBuild()
+                    }
                   }
-                } as ReturnType<typeof inner>)
-              : result
+                : result
             seen.set(result, counted)
           }
           return counted
@@ -203,6 +211,29 @@ function turn(fields: Partial<NonNullable<Args['batchTurn']>> & { sending?: bool
   }
 }
 
+function reply(index: number, text: string): AgentJournalRenderItem {
+  return {
+    itemId: `item-${index}`,
+    revision: 1,
+    sequence: index,
+    observedAt: 0,
+    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+  }
+}
+
+function signInFailure(index: number): AgentJournalRenderItem {
+  return {
+    itemId: `item-${index}`,
+    revision: 1,
+    sequence: index,
+    observedAt: 0,
+    body: {
+      kind: 'status',
+      ...agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'row' })
+    }
+  }
+}
+
 const ids = (count: number) => Array.from({ length: count }, (_, index) => `m${index}`)
 
 it('joins the running turn only once steering is known, as steer or interrupt', async () => {
@@ -265,12 +296,7 @@ it.each([51, 510])(
       ...args,
       queuedMessages: returned,
       batchTurn: turn(),
-      journalItems: [
-        {
-          itemId: 'reply',
-          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
-        }
-      ] as unknown as Args['journalItems']
+      journalItems: [reply(0, text)]
     })
     const first = await show(frame('a'))
     const offers = counts.offers
@@ -306,14 +332,10 @@ it.each([51, 510])(
   'reads a returned card’s %i transcript items only when the transcript changes',
   async (count) => {
     let reads = 0
-    const transcript = (text: string, failure?: unknown) => {
-      const items = Array.from({ length: count }, (_, index) => ({
-        itemId: `item-${index}`,
-        body:
-          failure && index === count - 1
-            ? { kind: 'status', failure }
-            : { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
-      }))
+    const transcript = (text: string, failure?: boolean) => {
+      const items = Array.from({ length: count }, (_, index) =>
+        failure && index === count - 1 ? signInFailure(index) : reply(index, text)
+      )
       return new Proxy(items, {
         get(target, key, receiver) {
           if (typeof key === 'string' && /^\d+$/.test(key)) {
@@ -321,7 +343,7 @@ it.each([51, 510])(
           }
           return Reflect.get(target, key, receiver)
         }
-      }) as unknown as Args['journalItems']
+      })
     }
     const args = {
       ...liveArgs([]),
@@ -338,7 +360,7 @@ it.each([51, 510])(
     // Streamed text is read once and keeps the cards; a new failure changes them.
     expect((await show({ ...args, journalItems: transcript('ab') })).cards).toBe(first.cards)
     expect(reads).toBe(count)
-    const failed = await show({ ...args, journalItems: transcript('ab', { kind: 'notSignedIn' }) })
+    const failed = await show({ ...args, journalItems: transcript('ab', true) })
     expect(failed.cards).not.toBe(first.cards)
   }
 )
