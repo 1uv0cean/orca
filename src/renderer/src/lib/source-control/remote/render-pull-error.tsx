@@ -1,4 +1,8 @@
-import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-app-store-with-host-statuses'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   resolveExecutionHostAgentStartupShell,
   resolveWorktreeExecutionHostPlatform
@@ -73,15 +77,33 @@ export function terminalMergeCommand(command: string, shell: AgentStartupShell):
 }
 
 function useTerminalCommand(command: string, worktreeId: CommandProps['worktreeId']): string {
-  const shell = useAppStoreWithHostStatusesWhen<AgentStartupShell>(
-    !!worktreeId && command.includes("'"),
-    (state, statuses) => {
+  const enabled = !!worktreeId && command.includes("'")
+  const environmentId = useAppStoreFieldsWhen(
+    enabled,
+    workspaceOwnerKeys,
+    (state) => {
+      const owner = parseExecutionHostId(getExecutionHostIdForWorktree(state, worktreeId))
+      return owner?.kind === 'runtime' ? owner.environmentId : null
+    },
+    null
+  )
+  const entry = useRuntimeHostStatusViewSelector(environmentId, (status) => status)
+  const shell = useAppStoreFieldsWhen(
+    enabled,
+    [
+      ...workspaceOwnerKeys,
+      'activeRepoId',
+      'projects',
+      'sshConnectionStates',
+      'sshStateByEnvironment'
+    ],
+    (state): AgentStartupShell => {
       if (!worktreeId) {
         return 'posix'
       }
       const host = resolveWorktreeExecutionHostPlatform(
         state,
-        statuses,
+        new Map(environmentId && entry ? [[environmentId, entry]] : []),
         worktreeId,
         splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
       )
@@ -90,7 +112,7 @@ function useTerminalCommand(command: string, worktreeId: CommandProps['worktreeI
         resolveExecutionHostAgentStartupShell(host, state.settings?.terminalWindowsShell)
       )
     },
-    'posix'
+    'posix' as const
   )
   return terminalMergeCommand(command, shell)
 }
