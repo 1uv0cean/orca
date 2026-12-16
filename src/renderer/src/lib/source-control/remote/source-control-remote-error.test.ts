@@ -19,13 +19,16 @@ describe('resolveRemoteOperationErrorMessage', () => {
     ).not.toContain(command)
   })
 
-  it('separates the recovery command from the refusal without adding punctuation to the target', () => {
-    const command = pullMergeCommand({ remoteName: 'origin', branchName: 'feature/a/b-c' })
-    const error = new Error(`fatal: Not possible to fast-forward, aborting. ${command}`)
-    const message = resolveRemoteOperationErrorMessage(error)
-    expect(message.endsWith(`: ${command}`)).toBe(true)
-    expect(mergeCommandInMessage(message)).toBe(command)
-  })
+  it.each(['feature/a/b-c', `feature/${'x'.repeat(96)}`])(
+    'preserves the exact recovery command for %s',
+    (branchName) => {
+      const command = pullMergeCommand({ remoteName: 'origin', branchName })
+      const error = new Error(`fatal: Not possible to fast-forward, aborting. ${command}`)
+      const message = resolveRemoteOperationErrorMessage(error)
+      expect(message.endsWith(`: ${command}`)).toBe(true)
+      expect(mergeCommandInMessage(message)).toBe(command)
+    }
+  )
 
   it('keeps the remote and quoted branch intact across a refusal and clipboard extraction', () => {
     const command = pullMergeCommand({ remoteName: 'team/fork', branchName: 'fix/a;echo$HOME' })

@@ -57,7 +57,9 @@ export function renderPullError(message: string, override?: string): React.React
               {Array.from(word[0].matchAll(/[^/]+\/?|\//g), (part) => (
                 <Fragment key={part.index}>
                   {part.index > 0 && <wbr />}
-                  <span className="whitespace-nowrap">{part[0]}</span>
+                  <span className="inline-block max-w-full align-bottom [overflow-wrap:anywhere]">
+                    {part[0]}
+                  </span>
                 </Fragment>
               ))}
             </span>
