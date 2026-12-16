@@ -4,6 +4,8 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 const UNLISTED_CREATED_CHAT_TTL_MS = 30_000
 
 type UnlistedCreatedChat = {
+  worktreeId: string
+  sessionId: string
   executionHostId: ExecutionHostId
   timer: ReturnType<typeof setTimeout>
 }
@@ -23,6 +25,8 @@ export function recordUnlistedCreatedChat(
   forgetUnlistedCreatedChat(worktreeId, sessionId)
   const key = chatKey(worktreeId, sessionId)
   const record: UnlistedCreatedChat = {
+    worktreeId,
+    sessionId,
     executionHostId,
     timer: setTimeout(() => {
       if (unlistedCreatedChats.get(key) !== record) {
@@ -34,8 +38,17 @@ export function recordUnlistedCreatedChat(
   unlistedCreatedChats.set(key, record)
 }
 
-export function isUnlistedCreatedChat(worktreeId: string, sessionId: string): boolean {
-  return unlistedCreatedChats.has(chatKey(worktreeId, sessionId))
+export function isUnlistedCreatedChat(
+  worktreeId: string,
+  sessionId: string,
+  host?: ExecutionHostId
+): boolean {
+  const entry = unlistedCreatedChats.get(chatKey(worktreeId, sessionId))
+  return !!entry && (!host || entry.executionHostId === host)
+}
+
+export function unlistedCreatedChatEntries(): IterableIterator<UnlistedCreatedChat> {
+  return unlistedCreatedChats.values()
 }
 
 /** `listedBy` limits the release to a list from the host the chat was created on. */

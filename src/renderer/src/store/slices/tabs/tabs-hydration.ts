@@ -1,6 +1,9 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { legacyEditorTabs } from './legacy-editor-tab-hydration'
-import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
+import {
+  structuredLaunchSlotIds,
+  hasStructuredAgentLaunchCancellationTombstonePersisted
+} from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import type {
   Tab,
   TabGroup,
@@ -148,6 +151,13 @@ export function buildHydratedTabState(
         }
       })
       .filter((tab) => {
+        if (
+          tab.contentType === 'agent-session' &&
+          tab.executionHostId?.startsWith('runtime:') &&
+          hasStructuredAgentLaunchCancellationTombstonePersisted(tab.entityId, tab.executionHostId)
+        ) {
+          return false
+        }
         if (chatOnly && tab.contentType !== 'agent-session') {
           return false
         }

@@ -108,6 +108,7 @@ function structuredLaunchRecord(
   }
   return {
     ...structuredAgentLaunchRecordFor(state.intent, lifecycle),
+    ...(state.hostListed ? { hostListed: true } : {}),
     ...(lifecycle === 'failed' ? { failedAt: state.callers.failedAt } : {})
   }
 }

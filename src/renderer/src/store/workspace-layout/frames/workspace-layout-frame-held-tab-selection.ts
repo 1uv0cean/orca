@@ -42,6 +42,7 @@ function heldActiveTabType(
   drawnType: WorkspaceVisibleTabType | undefined,
   builtType: WorkspaceVisibleTabType | undefined,
   heldActive: {
+    agentSession: boolean
     terminal: boolean
     browser: boolean
     editor: boolean
@@ -50,6 +51,7 @@ function heldActiveTabType(
   }
 ): WorkspaceVisibleTabType | undefined {
   if (
+    (drawnType === 'agent-session' && heldActive.agentSession) ||
     (drawnType === 'browser' && heldActive.browser) ||
     (drawnType === 'editor' && heldActive.editor) ||
     (drawnType === 'terminal' && heldActive.terminal)
@@ -113,10 +115,16 @@ function selectionForWorkspace(
     nextFileIds,
     undefined
   )
+  const active = built.groupsByWorktree[key]?.find(
+    (group) => group.id === built.activeGroupIdByWorktree[key]
+  )?.activeTabId
   const tabType = heldActiveTabType(
     state.activeTabTypeByWorktree[key],
     built.activeTabTypeByWorktree[key],
     {
+      agentSession: heldTabs.some(
+        (tab) => tab.contentType === 'agent-session' && tab.id === active
+      ),
       terminal: !!terminal && terminals.has(terminal) && nextTabIds.has(terminal),
       browser: !!browser && browsers.has(browser) && nextBrowserIds.has(browser),
       editor: !!file && files.has(file) && drawnFiles.has(file),

@@ -44,6 +44,15 @@ export function frameDrawnServerWorkspaceIds(
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)
 }
 
+export function frameDrawnServerEnvironmentOf(workspace: string): string | undefined {
+  for (const [environmentId, keys] of frameDrawnWorktreeIdsByEnvironment) {
+    if (keys.has(workspace)) {
+      return environmentId
+    }
+  }
+  return undefined
+}
+
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {
   if (frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId)) {
     return true

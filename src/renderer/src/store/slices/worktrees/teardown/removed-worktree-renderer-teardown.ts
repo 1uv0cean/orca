@@ -1,3 +1,4 @@
+import { cancelStructuredLaunchesForWorktrees } from './purged-structured-launch-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
@@ -57,6 +58,10 @@ export async function tearDownRemovedWorktreeRendererState(args: {
         recordInteraction: false
       })
     }
+  }
+  const removedHost = requiredExecutionHostId ?? hostId
+  if (removedHost?.startsWith('runtime:')) {
+    cancelStructuredLaunchesForWorktrees(new Set([worktreeId]), (_, owner) => owner === removedHost)
   }
   // Only successful backend removal retires surfaces; browsers unregister first. Selection follows row removal when successor is chosen.
   await Promise.resolve(

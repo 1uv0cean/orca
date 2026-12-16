@@ -1,7 +1,7 @@
 // Full builds read window view/facts through save/Loader; workspace builds use store records. Both run restore builders only for named workspaces, merging records via workspace-layout-frame-store-patch.
 
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
-import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
+import { withoutOtherDesktopsOwnTabs, withoutCancelledChats } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -55,6 +55,7 @@ export type LayoutFrameBuildHolds = {
   held: HeldDrawnTabs
   /** Main's own frames hide every tab another desktop hosts (its client row shows it); a server's, only other desktops' own tabs. */
   hidesHosted: 'desktopOnly' | 'everyHosted'
+  pairedHost?: ExecutionHostId
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
 }
@@ -79,7 +80,7 @@ function sliceInput(
               [
                 key,
                 withoutOtherDesktopsOwnTabs(
-                  cache[key],
+                  withoutCancelledChats(cache[key], holds.pairedHost),
                   readBrowserClientHostId(),
                   holds.hidesHosted
                 )

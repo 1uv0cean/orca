@@ -1,4 +1,17 @@
+import { pairedChatHarness } from './testing/server-layout-provisional-tabs.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cancelStructuredLaunchesForWorktrees } from '@/store/slices/worktrees/teardown/purged-structured-launch-retirement'
+import { isDesktopCreatedTabInFrameDrawnServerWorkspace as blocked } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
+import { noteDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import { createStructuredLaunchCallerGroup } from '@/lib/agent-session/launch/structured-agent-session-launch-callers'
+import { restorePersistedStructuredLaunchState } from '@/lib/agent-session/launch/structured-agent-session-launch-reload'
+import { getStructuredAgentSessionLaunchLifecycle as lifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
+import {
+  recordUnlistedCreatedChat,
+  forgetUnlistedCreatedChat
+} from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
+import * as launches from '@/lib/agent-session/launch/structured-agent-session-launch-state-store'
+import * as persistence from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
@@ -47,6 +60,7 @@ type LifecycleMocks = {
   resyncCalls: { environmentId: string; worktreeId: string }[]
   pendingApplyResolve: ((result: unknown) => void) | null
   deferLayoutApply: boolean
+  inventory?: Promise<unknown>
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
@@ -78,6 +92,9 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
     mocks.rpcCalls.push({ method, params })
+    if (method === 'session.tabs.listAll' && mocks.inventory) {
+      return mocks.inventory
+    }
     if (method === 'layout.apply' && mocks.deferLayoutApply) {
       return await new Promise((resolve) => {
         mocks.pendingApplyResolve = resolve
@@ -558,5 +575,306 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
           call.params.closed === true
       )
     ).toBe(true)
+  })
+  describe('paired Chat launches', () => {
+    const host = toRuntimeExecutionHostId(ENV)
+    const setup = serverTerminalTab('setup', LEAF_ID, 'pty', NOW, 'handle')
+    const setupId = toWebTerminalSurfaceTabId('setup')
+    const chat: PublishedTab = {
+      id: 'chat-tab-C',
+      entityId: 'C',
+      kind: 'agent-session',
+      agentSessionAgent: 'claude',
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const other = { ...chat, id: 'chat-tab-D', entityId: 'D' }
+    const emptyOwnership = { claims: [], ownerByWorkspace: {} }
+    const away = () =>
+      setWindowOwnershipSnapshot({
+        claims: [],
+        ownerByWorkspace: { [workspaceIdentityOf(host, WT)]: 'other-window' }
+      })
+    beforeEach(() => {
+      const saved = new Map<string, string>()
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => saved.get(key) ?? null,
+        setItem: (key: string, value: string) => saved.set(key, value),
+        removeItem: (key: string) => saved.delete(key)
+      })
+      persistence.resetStructuredAgentLaunchPersistenceForTests()
+    })
+    afterEach(() => {
+      delete mocks.inventory
+      launches.clearStructuredLaunchStateStoreForTests()
+      persistence.resetStructuredAgentLaunchPersistenceForTests()
+      forgetUnlistedCreatedChat(WT, 'C')
+      setWindowOwnershipSnapshot(emptyOwnership)
+      vi.restoreAllMocks()
+    })
+    const { pending, start } = pairedChatHarness(harness, mocks, chat)
+
+    it('keeps the selected Chat through Setup and publication, then follows removal', async () => {
+      const { draw, frame, selection, order, store } = start()
+      pending()
+      draw()
+      const commits: (string | null | undefined)[][] = []
+      const stop = store.subscribe((state, previous) => {
+        if (state.groupsByWorktree !== previous.groupsByWorktree) {
+          commits.push(selection())
+        }
+      })
+      await frame(setup)
+      expect(order()).toContain(chat.id)
+      expect(selection()).toEqual(['chat-tab-C', 'agent-session'])
+      expect(blocked(WT, chat.id)).toBe(true)
+      await frame(setup)
+      await frame(setup, chat)
+      stop()
+      expect(commits.length).toBeGreaterThan(0)
+      expect(selection()).toEqual([chat.id, 'agent-session'])
+      expect(commits).toEqual(commits.map(() => ['chat-tab-C', 'agent-session']))
+      expect(blocked(WT, chat.id)).toBe(false)
+      await frame(setup)
+      expect(order()).toEqual([setupId])
+    })
+
+    it('moves two pending Chats to the new root and respects selecting Setup', async () => {
+      const { draw, send, order, selection, store } = start()
+      pending()
+      pending('D')
+      draw()
+      draw(other)
+      await send(layoutFor(WT, [setup]))
+      expect(order().sort()).toEqual([chat.id, other.id, setupId].sort())
+      expect(selection()).toEqual([other.id, 'agent-session'])
+      store.getState().activateTab(setupId)
+      store.getState().setActiveTabType('terminal', WT)
+      await send(layoutFor(WT, [setup, chat]))
+      expect(selection()).toEqual([setupId, 'terminal'])
+      expect(order()).toContain(other.id)
+    })
+
+    it('keeps a Chat published before Setup', async () => {
+      const { draw, frame, selection } = start()
+      pending()
+      draw()
+      await frame(chat)
+      await frame(chat, setup)
+      expect(selection()).toEqual([chat.id, 'agent-session'])
+      expect(persistence.readStructuredAgentLaunchRecord('C')?.hostListed).toBe(true)
+    })
+
+    it('keeps a replied Chat until listing even when removal precedes the flush', async () => {
+      const { draw, frame, order } = start()
+      recordUnlistedCreatedChat(WT, 'C', host)
+      draw()
+      await frame(setup)
+      expect(order()).toContain(chat.id)
+      void frame(setup, chat)
+      await frame(setup)
+      expect(order()).toEqual([setupId])
+    })
+
+    it('observes a listing while ownership is elsewhere before the tab returns', async () => {
+      const { draw, frame, order } = start()
+      pending()
+      draw()
+      await frame(setup)
+      away()
+      expect(blocked(WT, chat.id)).toBe(false)
+      await frame(setup, chat)
+      setWindowOwnershipSnapshot(emptyOwnership)
+      await frame(setup, chat)
+      expect(blocked(WT, chat.id)).toBe(false)
+      await frame(setup)
+      expect(order()).toEqual([setupId])
+    })
+
+    it('observes listing and removal before editor handover admits the workspace', async () => {
+      const { store, draw, frame, order } = start()
+      pending()
+      draw()
+      store.setState({
+        openFiles: [
+          {
+            id: 'restored',
+            filePath: '/worktree/a.ts',
+            relativePath: 'a.ts',
+            language: 'typescript',
+            worktreeId: WT,
+            isDirty: true,
+            mode: 'edit'
+          }
+        ]
+      })
+      await frame(setup, chat)
+      await frame(setup)
+      expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
+      expect(order()).toContain(chat.id)
+      store.setState({ openFiles: [] })
+      await settle()
+      expect(order()).toEqual([setupId])
+    })
+
+    it.each(['pending', 'failed'] as const)(
+      'stream removal leaves a %s launch alive',
+      async (outcome) => {
+        const { draw, frame, remove, rows } = start()
+        pending().callers.outcome = outcome
+        draw()
+        await frame(setup)
+        expect(rows()).toContain(chat.id)
+        await remove()
+        expect(rows()).toEqual([])
+        expect(lifecycle(WT, 'C')).toBe(outcome)
+      }
+    )
+
+    it.each(['frame first', 'catalog first'])(
+      'retires a rowless launch on confirmed deletion, %s',
+      async (order) => {
+        const { draw, frame, remove, rows, saved, store } = start()
+        pending()
+        draw()
+        const hydrate = saved()
+        await frame(setup)
+        launches.clearStructuredLaunchStateStoreForTests()
+        if (order === 'frame first') {
+          await remove()
+        } else {
+          store.setState({ unifiedTabsByWorktree: {} })
+        }
+        expect(rows()).toEqual([])
+        expect(
+          cancelStructuredLaunchesForWorktrees(new Set([WT]), (_, owner) => owner === host)
+        ).toEqual(new Set(['C']))
+        if (order === 'catalog first') {
+          await remove()
+        }
+        hydrate()
+        expect(lifecycle(WT, 'C')).toBe('cancelled')
+        expect(rows()).toEqual([])
+      }
+    )
+
+    it('persists a listing across reload while create is pending', async () => {
+      const { draw, frame, rows, saved } = start()
+      pending()
+      draw()
+      await frame(setup, chat)
+      const hydrate = saved()
+      launches.clearStructuredLaunchStateStoreForTests()
+      persistence.resetStructuredAgentLaunchPersistenceForTests()
+      hydrate()
+      expect(restorePersistedStructuredLaunchState(WT, 'C')?.hostListed).toBe(true)
+      await frame(setup)
+      expect(rows()).toEqual([setupId])
+    })
+
+    it.each(['listed', 'omitted', 'replied'])(
+      'does not restore a closed Chat from stale hydration or a late frame (%s)',
+      async (variant) => {
+        const { draw, frame, saved, store, rows, order } = start()
+        if (variant === 'replied') {
+          recordUnlistedCreatedChat(WT, 'C', host)
+        } else {
+          pending()
+        }
+        draw()
+        const hydrate = saved()
+        store.getState().closeUnifiedTab(chat.id)
+        hydrate()
+        expect(rows()).not.toContain(chat.id)
+        expect(order()).not.toContain(chat.id)
+        await frame(setup, ...(variant === 'omitted' ? [] : [chat]))
+        expect(rows()).toEqual([setupId])
+        expect(order()).toEqual([setupId])
+      }
+    )
+
+    it('requests one recovery while inventory is outstanding across repeated listings', async () => {
+      const { draw, frame } = start()
+      const state = pending()
+      state.intent.params.firstMessage = {
+        clientMessageId: 'message',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+      }
+      state.callers.outcome = 'unknown'
+      launches.notifyStructuredLaunchListeners('C')
+      draw()
+      const inventory = Promise.withResolvers<unknown>()
+      mocks.inventory = inventory.promise
+      await frame(setup, chat)
+      await vi.dynamicImportSettled()
+      await frame(chat)
+      await frame(setup, chat)
+      await vi.dynamicImportSettled()
+      inventory.resolve({ snapshots: [] })
+      expect(mocks.rpcCalls.filter((call) => call.method === 'session.tabs.listAll')).toHaveLength(
+        1
+      )
+    })
+
+    it('keeps only the drawn failure through Retry and ignores a legacy receipt after restart', async () => {
+      const { draw, frame, order } = start()
+      const state = pending()
+      state.callers.outcome = 'failed'
+      pending('D').callers.outcome = 'failed'
+      draw()
+      await frame(setup)
+      expect(order().sort()).toEqual([chat.id, setupId].sort())
+      state.callers = createStructuredLaunchCallerGroup({ kind: 'retry' })
+      await frame({ ...setup, customTitle: 'Retry' })
+      expect(order()).toContain(chat.id)
+      launches.clearStructuredLaunchStateStoreForTests()
+      persistence.deleteStructuredAgentLaunchRecord('C')
+      noteDesktopCreatedServerTab(ENV, WT, chat.id)
+      persistence.resetStructuredAgentLaunchPersistenceForTests()
+      await frame(setup)
+      expect(order()).toEqual([setupId])
+    })
+    it.each(['pending', 'listed', 'closed', 'elsewhere', 'settled', 'already visible'])(
+      'refreshes a primed destination from another window on move-in (%s)',
+      async (variant) => {
+        const { draw, frame, saved, rows, store } = start()
+        draw()
+        const hydrate = saved()
+        store.setState({ unifiedTabsByWorktree: {}, groupsByWorktree: {} })
+        await frame(setup, ...(variant === 'already visible' ? [chat] : []))
+        expect(persistence.readStructuredAgentLaunchRecord('C')).toBeUndefined()
+        vi.resetModules()
+        const source =
+          await import('@/lib/agent-session/launch/structured-agent-session-launch-persistence')
+        source.writeStructuredAgentLaunchRecord({
+          worktreeId: WT,
+          sessionId: 'C',
+          executionHostId: host,
+          agent: 'claude',
+          lifecycle: 'pending',
+          clientOperationId: 'open',
+          payloadFingerprint: 'fingerprint',
+          expectedRuntimeFence: null,
+          ...(variant === 'listed' ? { hostListed: true } : {})
+        })
+        if (variant === 'closed') {
+          source.markStructuredAgentLaunchCancelledPersisted('C', host)
+        }
+        if (variant === 'elsewhere') {
+          away()
+        }
+        if (variant === 'settled') {
+          hydrate()
+          expect(lifecycle(WT, 'C')).toBe('visibility-unknown')
+          source.deleteStructuredAgentLaunchRecord('C')
+        }
+        hydrate()
+        expect(rows().includes(chat.id)).toBe(variant !== 'closed')
+        await frame({ ...setup, customTitle: 'Setup' })
+        expect(rows().includes(chat.id)).toBe(variant === 'pending')
+      }
+    )
   })
 })

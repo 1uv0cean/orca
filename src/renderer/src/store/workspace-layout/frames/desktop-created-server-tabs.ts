@@ -1,6 +1,7 @@
-// Keep desktop-created simulator/chat tabs absent from paired-server frames in this desktop’s localStorage, keyed by server/workspace; published tabs follow server frames. Never serialize or send this record.
+// Keep desktop-created simulator tabs absent from paired-server frames in this desktop’s localStorage, keyed by server/workspace; published tabs follow server frames. Never serialize or send this record.
 
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isAgentSessionSlotTabId } from '../../../../../shared/agent-session/view/agent-session-slot-tab-id'
+import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AppState } from '@/store/types'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 
@@ -100,10 +101,21 @@ export function forgetDesktopCreatedServerTabsOf(workspace: string): void {
 }
 
 /** The server's frame now lists these ids: from here on its frames draw them. */
-export function forgetPublishedServerTabs(workspace: string, ids: Iterable<string>): void {
-  const entries = entriesOf(workspace)
-  if (entries.length > 0) {
-    forgetIn(entries, ids)
+export function forgetPublishedServerTabs(
+  environmentId: string,
+  tabsOf: (key: string) => readonly { id: string; entityId: string }[] | undefined
+): void {
+  for (const entry of recordMap().values()) {
+    if (entry.environmentId !== environmentId) {
+      continue
+    }
+    const tabs = tabsOf(entry.worktreeId)
+    if (tabs) {
+      forgetIn(
+        [entry],
+        tabs.flatMap((tab) => [tab.id, tab.entityId])
+      )
+    }
   }
 }
 
@@ -123,24 +135,20 @@ export function pruneDesktopCreatedServerTabs(
   }
 }
 
-const isCreated = (workspace: string, id: string): boolean =>
-  entriesOf(workspace).some((entry) => entry.ids.has(id))
-
-export function desktopCreatedServerTabEnvironments(workspace: string, id: string): string[] {
-  return entriesOf(workspace).flatMap((entry) => (entry.ids.has(id) ? [entry.environmentId] : []))
-}
-
 export function isDesktopCreatedServerTab(
-  tabs: readonly Pick<Tab, 'id' | 'entityId'>[] | undefined,
+  environmentId: string,
   workspace: string,
-  tabId: string
+  id: string
 ): boolean {
-  const entityId = tabs?.find((tab) => tab.id === tabId)?.entityId
-  return isCreated(workspace, tabId) || (entityId !== undefined && isCreated(workspace, entityId))
+  return (
+    !isAgentSessionSlotTabId(id) &&
+    !id.startsWith(CHAT_PANE_ADDRESS_PREFIX) &&
+    (recordMap().get(`${environmentId}\0${workspace}`)?.ids.has(id) ?? false)
+  )
 }
 
-export const DESKTOP_CREATED_SERVER_TAB_HOLDS: HeldDrawnTabs = {
-  isTabHeld: isCreated,
-  isGroupLayoutHeld: () => false,
-  keepsInMainGroups: isCreated
+export function desktopCreatedServerTabHolds(environmentId: string): HeldDrawnTabs {
+  const holds = (workspace: string, id: string) =>
+    isDesktopCreatedServerTab(environmentId, workspace, id)
+  return { isTabHeld: holds, isGroupLayoutHeld: () => false, keepsInMainGroups: holds }
 }

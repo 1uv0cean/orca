@@ -1,5 +1,7 @@
 // A paired desktop's own browser tab (its page in that desktop's webview) is recorded by the server but drawn only by that desktop (L315).
 
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { hasStructuredAgentLaunchCancellationTombstonePersisted as cancelled } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { pruneGroupLayout } from '../../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -35,6 +37,26 @@ export function withoutOtherDesktopsOwnTabs(
       tab.kind === 'browser' && hidden.has(tab.entityId) ? [tab.id] : []
     )
   )
+  return withoutTabs(
+    { ...layout, browserTabs: layout.browserTabs.filter((tab) => !hidden.has(tab.id)) },
+    tabIds
+  )
+}
+
+export function withoutCancelledChats(
+  layout: PublishedWorkspaceLayout,
+  host?: ExecutionHostId
+): PublishedWorkspaceLayout {
+  const hidden =
+    host &&
+    layout.tabs.filter((tab) => tab.kind === 'agent-session' && cancelled(tab.entityId, host))
+  return hidden?.length ? withoutTabs(layout, new Set(hidden.map((tab) => tab.id))) : layout
+}
+
+function withoutTabs(
+  layout: PublishedWorkspaceLayout,
+  tabIds: ReadonlySet<string>
+): PublishedWorkspaceLayout {
   // A group these tabs alone filled goes too, or this desktop draws an empty pane for it.
   const groups = layout.groups.flatMap((group) => {
     const kept = group.tabIds.filter((id) => !tabIds.has(id))
@@ -49,7 +71,6 @@ export function withoutOtherDesktopsOwnTabs(
     ...rest,
     ...(tree ? { groupLayout: tree } : {}),
     groups,
-    tabs: layout.tabs.filter((tab) => !tabIds.has(tab.id)),
-    browserTabs: layout.browserTabs.filter((tab) => !hidden.has(tab.id))
+    tabs: layout.tabs.filter((tab) => !tabIds.has(tab.id))
   }
 }

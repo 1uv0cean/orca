@@ -1,4 +1,4 @@
-// Hold provisional chats in server-drawn groups until publication; send placement in server IDs so created tabs retain their intended position (L270).
+// Send placement in server IDs so created tabs retain their intended position (L270).
 
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -9,7 +9,6 @@ import { useAppStore } from '@/store/index'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { noteDesktopCreatedServerTab } from './desktop-created-server-tabs'
 import type { StructuredLaunchSurfaceAddress } from '../../../lib/agent-session/launch/structured-agent-session-launch-record'
 
 function frameDrawnEnvironment(
@@ -20,18 +19,6 @@ function frameDrawnEnvironment(
     isFrameDrawnServerWorkspace(target.environmentId, worktreeId)
     ? target.environmentId
     : null
-}
-
-/** Before the server saves the chat, its frames would drop the tab and redraw it at the end. */
-export function holdFrameDrawnProvisionalChatTab(
-  target: RuntimeClientTarget | null,
-  worktreeId: string,
-  tabId: string
-): void {
-  const environmentId = frameDrawnEnvironment(target, worktreeId)
-  if (environmentId) {
-    noteDesktopCreatedServerTab(environmentId, worktreeId, tabId)
-  }
 }
 
 type TabPlacement = NonNullable<StructuredAgentSessionCreateParams['tabPlacement']>

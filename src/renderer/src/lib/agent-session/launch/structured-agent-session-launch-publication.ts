@@ -1,15 +1,21 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  readStructuredAgentLaunchRecords,
+  writeStructuredAgentLaunchRecord,
   deleteStructuredAgentLaunchRecord,
   readStructuredAgentLaunchRecord
 } from './structured-agent-session-launch-persistence'
 import { hasStructuredAgentSessionLaunchCancellationTombstone } from './structured-agent-session-launch-registry'
 import {
+  structuredLaunchStates,
   getStructuredLaunchStateBySessionId,
   notifyStructuredLaunchListeners
 } from './structured-agent-session-launch-state-store'
-import { forgetUnlistedCreatedChat } from './pane/structured-agent-session-unlisted-created-chats'
+import {
+  forgetUnlistedCreatedChat,
+  unlistedCreatedChatEntries
+} from './pane/structured-agent-session-unlisted-created-chats'
 
 function confirmStructuredLaunchFirstMessagePublication(
   worktreeId: string,
@@ -75,6 +81,46 @@ export function markStructuredAgentSessionLaunchPublished(
   state.callers.onSettled()
   notifyStructuredLaunchListeners(sessionId)
   return true
+}
+
+export function noteStructuredAgentSessionLaunchesHostListed(
+  host: ExecutionHostId,
+  lists: (worktreeId: string, sessionId: string) => boolean
+): void {
+  function observe(launch: {
+    executionHostId: ExecutionHostId
+    worktreeId?: string
+    sessionId: string
+  }): void {
+    const { executionHostId, worktreeId, sessionId } = launch
+    if (
+      executionHostId !== host ||
+      !worktreeId ||
+      !lists(worktreeId, sessionId) ||
+      hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, sessionId, host)
+    ) {
+      return
+    }
+    forgetUnlistedCreatedChat(worktreeId, sessionId, host)
+    markStructuredAgentSessionLaunchPublished(worktreeId, sessionId, host)
+    const record = readStructuredAgentLaunchRecord(sessionId)
+    if (record?.executionHostId === host && !record.hostListed) {
+      writeStructuredAgentLaunchRecord({ ...record, hostListed: true })
+    }
+  }
+  for (const state of structuredLaunchStates()) {
+    if (!state.hostListed && !state.cancelled) {
+      observe(state.intent)
+    }
+  }
+  for (const record of readStructuredAgentLaunchRecords()) {
+    if (!record.hostListed && !getStructuredLaunchStateBySessionId(record.sessionId)) {
+      observe(record)
+    }
+  }
+  for (const entry of unlistedCreatedChatEntries()) {
+    observe(entry)
+  }
 }
 
 /** Settles every launch a host's publication shows, from whichever mirror carried it. */

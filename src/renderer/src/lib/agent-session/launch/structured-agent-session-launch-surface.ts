@@ -25,11 +25,7 @@ import {
 } from './structured-agent-session-launch-persistence'
 import { getStructuredAgentSessionLaunchOwner } from './structured-agent-session-launch-registry'
 import { getStructuredLaunchStateBySessionId } from './structured-agent-session-launch-state-store'
-import {
-  structuredAgentSessionFocusOwner,
-  structuredAgentSessionTargetForHost
-} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { holdFrameDrawnProvisionalChatTab } from '../../../store/workspace-layout/frames/frame-drawn-chat-tab-placement'
+import { structuredAgentSessionFocusOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   openAgentSessionTabThroughLayoutOwner,
   type OpenedAgentSessionTab
@@ -197,8 +193,6 @@ export function openStructuredAgentSessionProvisionalTab(args: {
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
       activate: args.activate !== false
     })
-    const target = structuredAgentSessionTargetForHost(args.executionHostId)
-    holdFrameDrawnProvisionalChatTab(target, args.worktreeId, tab.id)
     if (args.activate !== false) {
       state.setActiveTabType('agent-session', args.worktreeId)
     }

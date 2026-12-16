@@ -1,3 +1,4 @@
+import { isUnlistedCreatedChat } from './pane/structured-agent-session-unlisted-created-chats'
 import { launchStateLifecycle } from './structured-agent-session-launch-lifecycle'
 import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 import { useSyncExternalStore } from 'react'
@@ -127,6 +128,26 @@ export function useStructuredAgentSessionLaunchLifecycle(
   )
 }
 
+export function isStructuredAgentSessionLaunchUnlisted(
+  worktreeId: string,
+  sessionId: string,
+  host: ExecutionHostId
+): boolean {
+  const state = getStructuredLaunchStateBySessionId(sessionId)
+  const record = readStructuredAgentLaunchRecord(sessionId)
+  if (isUnlistedCreatedChat(worktreeId, sessionId, host)) {
+    return !hasStructuredAgentLaunchCancellationTombstonePersisted(sessionId, host)
+  }
+  const launch = state?.intent ?? record
+  return (
+    launch?.executionHostId === host &&
+    launch.worktreeId === worktreeId &&
+    !state?.hostListed &&
+    !record?.hostListed &&
+    shouldRetainStructuredAgentSessionLaunchTab(worktreeId, sessionId)
+  )
+}
+
 export function shouldRetainStructuredAgentSessionLaunchTab(
   worktreeId: string,
   sessionId: string
@@ -137,9 +158,10 @@ export function shouldRetainStructuredAgentSessionLaunchTab(
 
 export function hasStructuredAgentSessionLaunchCancellationTombstone(
   _worktreeId: string,
-  sessionId: string
+  sessionId: string,
+  host?: ExecutionHostId
 ): boolean {
-  return hasStructuredAgentLaunchCancellationTombstonePersisted(sessionId)
+  return hasStructuredAgentLaunchCancellationTombstonePersisted(sessionId, host)
 }
 
 export function retireStructuredAgentSessionLaunchCancellationTombstone(

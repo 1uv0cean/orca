@@ -1,3 +1,4 @@
+import { refreshStructuredAgentLaunchPersistence } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
 import {
   isWorkspaceKey,
@@ -238,6 +239,7 @@ export function applyMovedInSessionRehydration(params: {
   const { store, isRuntimePartition, snapshot, entries, stillOwned, session } = params
   const state = store.getState()
   if (isRuntimePartition) {
+    refreshStructuredAgentLaunchPersistence()
     hydrateScopedWorkspaces(state, stillOwned, session)
     return
   }

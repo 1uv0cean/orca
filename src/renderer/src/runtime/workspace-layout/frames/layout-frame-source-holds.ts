@@ -1,5 +1,6 @@
 // What a flush's builds keep as the window drew it, for one frame source.
 
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
@@ -16,13 +17,17 @@ export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>
 ): LayoutFrameBuildHolds {
-  const isRemote =
-    source.target.kind === 'environment' || Boolean(source.subscribeParams?.environmentId)
+  const env =
+    source.target.kind === 'environment'
+      ? source.target.environmentId
+      : source.subscribeParams?.environmentId
+  const isRemote = !!env
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
+    ...(env ? { pairedHost: toRuntimeExecutionHostId(env) } : {}),
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {

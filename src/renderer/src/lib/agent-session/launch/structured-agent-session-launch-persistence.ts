@@ -245,9 +245,12 @@ export function markStructuredAgentLaunchCancelledPersisted(
   writeTombstones()
 }
 
-export function hasStructuredAgentLaunchCancellationTombstonePersisted(sessionId: string): boolean {
+export function hasStructuredAgentLaunchCancellationTombstonePersisted(
+  sessionId: string,
+  host?: ExecutionHostId
+): boolean {
   load()
-  return tombstones.has(sessionId)
+  return host === undefined ? tombstones.has(sessionId) : tombstones.get(sessionId) === host
 }
 
 /** The cancelled sessions a host owns: only its inventory can prove one gone. */
@@ -292,7 +295,14 @@ export function retireAbsentStructuredAgentLaunchCancellationTombstonesPersisted
   return retired
 }
 
-export function resetStructuredAgentLaunchPersistenceForTests(): void {
+export function refreshStructuredAgentLaunchPersistence(): void {
+  clearLaunchPersistence()
+  load()
+}
+
+export { clearLaunchPersistence as resetStructuredAgentLaunchPersistenceForTests }
+
+function clearLaunchPersistence(): void {
   launchSlotSignatures = undefined
   records.clear()
   tombstones.clear()

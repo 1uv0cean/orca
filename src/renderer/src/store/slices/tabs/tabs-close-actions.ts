@@ -1,3 +1,4 @@
+import { isUnlistedCreatedChat } from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
 import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
@@ -88,6 +89,8 @@ export function createTabsCloseActions(
         )
       if (tab.contentType === 'agent-session' && !retainedChatView) {
         const provisional =
+          (tab.executionHostId?.startsWith('runtime:') &&
+            isUnlistedCreatedChat(worktreeId, tab.entityId, tab.executionHostId)) ||
           shouldRetainStructuredAgentSessionLaunchTab(worktreeId, tab.entityId) ||
           hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, tab.entityId)
         const target = structuredAgentSessionTargetForTab(state, tab)

@@ -103,9 +103,9 @@ export function cancelStructuredLaunchesForWorktrees(
   // A resume that publishes on commit has no tab or in-memory launch yet; its saved record names
   // the workspace it will open in.
   for (const record of readStructuredAgentLaunchRecords()) {
-    const worktreeId = record.surfaceAddress?.worktreeId
+    const worktreeId =
+      record.executionHostId === 'local' ? record.surfaceAddress?.worktreeId : record.worktreeId
     if (
-      record.executionHostId === 'local' &&
       worktreeId &&
       worktreeIdSet.has(worktreeId) &&
       (!ownedByHost || ownedByHost(worktreeId, record.executionHostId)) &&

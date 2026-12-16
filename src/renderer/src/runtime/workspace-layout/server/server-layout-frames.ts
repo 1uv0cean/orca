@@ -2,6 +2,13 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { noteStructuredAgentSessionLaunchesHostListed } from '@/lib/agent-session/launch/structured-agent-session-launch-publication'
+import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
+import {
+  listedNow,
+  provisionalChatHolds
+} from '@/store/workspace-layout/frames/provisional-chat-tabs'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -24,7 +31,7 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
-  DESKTOP_CREATED_SERVER_TAB_HOLDS,
+  desktopCreatedServerTabHolds,
   forgetPublishedServerTabs,
   pruneDesktopCreatedServerTabs
 } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
@@ -154,6 +161,11 @@ function openServerFrames(
   }
 
   const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
+  const host = toRuntimeExecutionHostId(environmentId)
+  const noteListed = () =>
+    noteStructuredAgentSessionLaunchesHostListed(host, (key, id) =>
+      listedNow(translator.serverLayout(key), id)
+    )
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
     target: { kind: 'local' },
     positionKey: environmentId,
@@ -164,17 +176,18 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: DESKTOP_CREATED_SERVER_TAB_HOLDS,
+    heldTabs: eitherHeld(
+      desktopCreatedServerTabHolds(environmentId),
+      provisionalChatHolds(host, (key) =>
+        gated.has(key) ? translator.serverLayout(key) : undefined
+      )
+    ),
     translate: (frame) => {
+      // A move-in can supply launch evidence after the previous frame listed the chat.
+      noteListed()
       const translated = translator.translate(frame)
-      // A tab this desktop created that the server now lists is the server's from here on.
-      for (const key of translator.keys()) {
-        const layout = translator.serverLayout(key)
-        forgetPublishedServerTabs(
-          key,
-          (layout?.tabs ?? []).flatMap((tab) => [tab.id, tab.entityId])
-        )
-      }
+      noteListed()
+      forgetPublishedServerTabs(environmentId, (key) => translator.serverLayout(key)?.tabs)
       // Before the frame shows: the mirror must not write a workspace the frames now draw. Read
       // `live` first: a replacement stream's first snapshot may omit an inherited workspace, which
       // returns to the mirror.

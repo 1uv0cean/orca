@@ -77,6 +77,7 @@ export function restorePersistedStructuredLaunchState(
       ? { operationEnded: true as const }
       : {}),
     cancelled: false,
+    ...(record.hostListed ? { hostListed: true } : {}),
     onVisibilityChanged: undefined,
     callers,
     selection: initialStructuredLaunchSelection(intent)
