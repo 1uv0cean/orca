@@ -79,7 +79,9 @@ export function conversationHeardTurn(
 
 export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<TurnEnded[]> {
   const linked = [...deps.cutByLastRun].flatMap((sessionId) =>
-    deps.linksFor(sessionId).length > 0 ? [sessionId] : []
+    deps.linksFor(sessionId).length > 0
+      ? [{ id: sessionId, pending: deps.startRetryResult?.(sessionId) }]
+      : []
   )
   const ends: TurnEnded[] = []
   const endOne = async (
@@ -126,9 +128,8 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
     return []
   }
   const offered = await deps.offeredCuts()
-  for (const id of linked) {
+  for (const { id, pending } of linked) {
     const readCut = () => deps.cutOf(id, offered)
-    const pending = deps.startRetryResult?.(id)
     const tell = deps.onDeferredEnd
     if (pending && tell) {
       void pending

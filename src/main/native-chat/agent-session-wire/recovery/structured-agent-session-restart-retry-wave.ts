@@ -1,12 +1,26 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   classifyDispatchRejection,
-  dispatchRejectedByTransientStartFailure
+  mailRejectionRetry
 } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { ContinuationSubmission } from './structured-agent-session-continuation-verdict'
 import type { RecoveryDismissal } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RestartStartRetry } from './structured-agent-session-restart-start-retry'
+
+export function identityOf(record: AgentSessionRecord): string {
+  return JSON.stringify([
+    record.provider,
+    record.accountHome,
+    record.location,
+    record.options,
+    record.permissionMode,
+    record.sleptAt,
+    record.provider === 'antigravity' ? AGY_HOST_SELECTION.selectionRevision() : undefined
+  ])
+}
 
 export function createRetryWaves(
   pending: Map<string, RestartStartRetry>,
@@ -59,6 +73,10 @@ export function createRetryWaves(
         requested: sessionIds?.filter((id) => !pending.has(id) || tickets.has(id)),
         released: releases.size ? Promise.all(releases) : undefined
       }
+    },
+    retryAccount(id: string, messageId: string) {
+      const ticket = pending.get(id)
+      return ticket?.admitted && ticket.retryId === messageId ? ticket.account : undefined
     },
     started(id: string) {
       const ticket = pending.get(id)
@@ -121,7 +139,7 @@ export function retryableStart(
     submission.dispatchState === 'rejected' &&
     submission.handoverRecorded === true &&
     submission.handedOverAt === undefined &&
-    dispatchRejectedByTransientStartFailure(rejected) &&
+    mailRejectionRetry(rejected).retryable === true &&
     !actionRequired.has(classifyDispatchRejection(rejected).kind ?? '')
   )
 }

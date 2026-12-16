@@ -1,3 +1,5 @@
+import { resolveClaudeAcquisitionLaunch } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
+import { isLaunchAccountFenced } from '../providers/structured-agent-session-adapter-errors'
 import { refusedBy } from './structured-agent-session-continuation-verdict'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -338,4 +340,54 @@ it('leaves an outdated CLI for the person to update', () => {
     refusedBy('chat', { dispatchState: 'rejected', handoverRecorded: true, rejection })
       .transientStart
   ).toBeUndefined()
+})
+
+it('leaves invalid launch arguments for manual correction', () => {
+  const rejection = agentSessionFailureFact('restartFailed', {
+    argumentProblem: { agent: 'Claude', option: '--model', problem: 'missingValue' }
+  })
+  expect(
+    refusedBy('chat', { dispatchState: 'rejected', handoverRecorded: true, rejection })
+      .transientStart
+  ).toBeUndefined()
+})
+
+it('fences a cold Claude launch if the selection changes after retry admission', async () => {
+  const id = 'chat-worker'
+  const { restartResume, byId, otherAccount, attempts } = await createRestartHarness({
+    sessions: [{ sessionId: id, behavior: 'offline' }],
+    answerWaitMs: 500
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  const journal = byId.get(id)!.journal
+  const append = journal.appendSubmission.bind(journal)
+  let fenced = false
+  let launchChecked = false
+  vi.spyOn(journal, 'appendSubmission').mockImplementationOnce(async (input) => {
+    const result = await append(input)
+    otherAccount.add(id)
+    const accountFence = restartResume.retryAccount(id, input.clientMessageId)
+    const launch = resolveClaudeAcquisitionLaunch({
+      input: { identity: { sessionId: id }, accountFence },
+      deps: {
+        resolveLaunch: async () => ({
+          claudeConfigDir: '/home/dev/other',
+          cliFlag: async () => false
+        })
+      },
+      sessions: new Map(),
+      exits: new Map(),
+      callbacks: {},
+      acquisitions: { assertCurrent() {} }
+    } as unknown as Parameters<typeof resolveClaudeAcquisitionLaunch>[0])
+    fenced = await launch.then(() => false, isLaunchAccountFenced)
+    launchChecked = true
+    return result
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.waitFor(() => expect(attempts).toHaveLength(2))
+  await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
+  expect(launchChecked).toBe(true)
+  expect(fenced).toBe(true)
 })

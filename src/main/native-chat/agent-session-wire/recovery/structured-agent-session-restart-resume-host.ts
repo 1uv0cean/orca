@@ -54,6 +54,7 @@ export function createStructuredAgentSessionRestartResume(
   sessions: ReadonlyMap<string, LiveSession>,
   surfaces: StructuredAgentSessionRestartResumeSurfaces
 ): StructuredAgentSessionRestartResume & {
+  retryAccount: ReturnType<typeof createRestartStartRetries>['retryAccount']
   startRetryResult: (id: string) => Promise<boolean> | undefined
   cancelStartRetry: (id: string) => void
   dispose: () => void
@@ -228,14 +229,8 @@ export function createStructuredAgentSessionRestartResume(
     options
   ) => {
     const progress = createRestartResumeProgress(sessions, surfaces.publishStatus, options)
-    const batch = retries.batch(
-      continuationHost,
-      progress,
-      options,
-      sessionIds,
-      audience,
-      surfaces.answerWaitMs
-    )
+    const wait = surfaces.answerWaitMs
+    const batch = retries.batch(continuationHost, progress, options, sessionIds, audience, wait)
     const { continued, cancelled } = batch
     try {
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
@@ -289,6 +284,7 @@ export function createStructuredAgentSessionRestartResume(
   const dismissals = createRestartOfferDismissals()
 
   return {
+    retryAccount: retries.retryAccount,
     startRetryResult: retries.result,
     cancelStartRetry: retries.stop,
     dispose: retries.dispose,

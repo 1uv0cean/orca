@@ -1,4 +1,8 @@
-import { createRetryWaves } from './structured-agent-session-restart-retry-wave'
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { createRetryWaves, identityOf } from './structured-agent-session-restart-retry-wave'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionRestartAudience as Audience } from './structured-agent-session-restart-resume-set'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
@@ -16,7 +20,6 @@ import {
 import { createRestartVerdictTracker } from './structured-agent-session-restart-verdict-deadline'
 import type { RestartContinuationOptions } from './structured-agent-session-restart-resume-contract'
 import type { createRestartResumeProgress } from './structured-agent-session-restart-resume-progress'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -28,7 +31,8 @@ export type RestartStartRetry = {
   attempt: number
   teardownId: string
   identity: string
-  account?: string
+  account?: AgentSessionAccountHome
+  retryId?: string
   deferred?: boolean
   admitted?: boolean
   cancelled?: boolean
@@ -36,18 +40,6 @@ export type RestartStartRetry = {
   release?: () => void
   withdraw?: () => Promise<void> | undefined
   note?: () => Promise<void>
-}
-
-function identityOf(record: AgentSessionRecord): string {
-  return JSON.stringify([
-    record.provider,
-    record.accountHome,
-    record.location,
-    record.options,
-    record.permissionMode,
-    record.sleptAt,
-    record.provider === 'antigravity' ? AGY_HOST_SELECTION.selectionRevision() : undefined
-  ])
 }
 
 export function createRestartStartRetries(
@@ -83,19 +75,25 @@ export function createRestartStartRetries(
     )
   }
 
-  async function account(id: string): Promise<string | undefined> {
+  async function account(id: string) {
     const record = recordOf(id)
     if (!record) {
       return undefined
     }
     try {
-      return JSON.stringify((await launchAccountHome?.(record, 'identity')) ?? record.accountHome)
+      return (await launchAccountHome?.(record, 'identity')) ?? record.accountHome
     } catch {
       return undefined
     }
   }
   async function wanted(id: string, ticket: RestartStartRetry) {
-    return ticket.account === (await account(id)) && current(id, ticket)
+    const home = await account(id)
+    return (
+      home &&
+      ticket.account &&
+      agentSessionAccountHomesEqual(home, ticket.account) &&
+      current(id, ticket)
+    )
   }
 
   const waves = createRetryWaves(pending, retry, cancel, logger)
@@ -234,6 +232,7 @@ export function createRestartStartRetries(
                   }
                   ticket.withdraw = undefined
                   ticket.note = undefined
+                  ticket.retryId = options?.startRetry ? continuationId : undefined
                   ticket.admitted = true
                 }
                 return true

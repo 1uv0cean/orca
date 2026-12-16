@@ -94,7 +94,10 @@ export class StructuredAgentSessionHost {
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       // Quit drains tracked starts before eviction so their children are stopped.
       trackStart: (start) => this.tasks.trackAttach(start),
-      startProviderChild: (id, startedFor) => claimAgent(this.attachContext(), id, startedFor),
+      startProviderChild: (id, messageId) => {
+        const home = this.restartResume.retryAccount(id, messageId)
+        return claimAgent(this.attachContext(), id, messageId, undefined, home)
+      },
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery,
@@ -118,11 +121,8 @@ export class StructuredAgentSessionHost {
     const surfaces = restartSurfaces(this, this.clientDelivery, this.now)
     this.restartResume = createResume(deps, this.sessions, surfaces)
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
-      cancelStartRetry: (id, cause) => {
-        if (cause !== 'evict') {
-          this.restartResume.cancelStartRetry(id)
-        }
-      },
+      cancelStartRetry: (id, cause) =>
+        cause === 'evict' ? undefined : this.restartResume.cancelStartRetry(id),
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
       serialize: (sessionId, task) => this.serialize(sessionId, task),
