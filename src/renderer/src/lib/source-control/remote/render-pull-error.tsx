@@ -50,17 +50,14 @@ export function renderPullError(message: string, override?: string): React.React
     <>
       {message.slice(0, start)}
       <code className="box-decoration-clone rounded bg-muted px-0.5 font-mono text-2xs text-foreground [overflow-wrap:normal] hyphens-none">
-        {command.split(' ').map((word, i) => (
-          <Fragment key={i}>
-            {i > 0 && ' '}
-            <span className="inline-block max-w-full align-bottom">
-              {word.split('/').map((part, j, parts) => (
-                <Fragment key={j}>
-                  {j > 0 && <wbr />}
-                  <span className="whitespace-nowrap">
-                    {part}
-                    {j < parts.length - 1 && '/'}
-                  </span>
+        {Array.from(command.matchAll(/\S+/g), (word) => (
+          <Fragment key={word.index}>
+            {word.index > 0 && ' '}
+            <span className="inline-block max-w-full bg-inherit align-bottom">
+              {Array.from(word[0].matchAll(/[^/]+\/?|\//g), (part) => (
+                <Fragment key={part.index}>
+                  {part.index > 0 && <wbr />}
+                  <span className="whitespace-nowrap">{part[0]}</span>
                 </Fragment>
               ))}
             </span>
