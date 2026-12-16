@@ -47,7 +47,7 @@ describe('Checks panel diverged twins', () => {
     expect(stateFor(twins, null)).toMatchObject({
       title: 'Branch has diverged',
       description:
-        'origin/topic has another version of your commit. Run git pull --no-rebase --no-ff in a terminal to keep both, or Force Push to keep yours.',
+        'origin/topic has another version of your commit. Run this in a terminal to keep both, or Force Push to keep yours. git pull --no-rebase --no-ff',
       workflowAction: 'pull_branch'
     })
     expect(stateFor(twins)).toMatchObject({

@@ -27035,7 +27035,7 @@
     },
     "diverged": {
       "title": "分支已分歧",
-      "body": "{{upstream}} 上有你這次提交的另一個版本。若要保留兩個版本，請在終端機執行 git pull --no-rebase --no-ff；若要保留你的版本，請強制推送。",
+      "body": "{{upstream}} 上有你這次提交的另一個版本。若要保留兩個版本，請在終端機執行以下指令；若要保留你的版本，請強制推送。 git pull --no-rebase --no-ff",
       "afterRebase": "變基後請強制推送以更新 {{upstream}}。"
     },
     "pull": {
@@ -27366,8 +27366,8 @@
         "pull": "拉取遭阻擋 — 請先移動、移除或新增未追蹤的檔案。"
       },
       "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
-      "pullFastForwardOnly": "你的 git pull 已設為僅允許 fast-forward。請在終端機執行 {{command}} 以合併。",
-      "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。若要保留兩個版本，請在終端機執行 {{command}}；若要保留你的版本，請強制推送。",
+      "pullFastForwardOnly": "你的 git pull 已設為僅允許 fast-forward。請在終端機執行以下指令以合併： {{command}}",
+      "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。若要保留兩個版本，請在終端機執行以下指令；若要保留你的版本，請強制推送。 {{command}}",
       "divergedTwinsForcePush": "變基後請強制推送以更新 {{upstream}}。"
     },
     "submodule": {

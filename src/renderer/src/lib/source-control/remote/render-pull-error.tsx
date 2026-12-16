@@ -49,11 +49,11 @@ export function renderPullError(message: string, override?: string): React.React
   return (
     <>
       {message.slice(0, start)}
-      <code className="box-decoration-clone rounded bg-muted px-0.5 font-mono text-2xs text-foreground [overflow-wrap:normal] hyphens-none">
+      <code className="mt-1.5 block rounded-md bg-muted px-2 py-1.5 font-mono text-xs text-foreground [overflow-wrap:normal] hyphens-none">
         {Array.from(command.matchAll(/\S+/g), (word) => (
           <Fragment key={word.index}>
             {word.index > 0 && ' '}
-            <span className="inline-block max-w-full bg-inherit align-bottom">
+            <span className="inline-block max-w-full align-bottom">
               {Array.from(word[0].matchAll(/[^/]+\/?|\//g), (part) => (
                 <Fragment key={part.index}>
                   {part.index > 0 && <wbr />}

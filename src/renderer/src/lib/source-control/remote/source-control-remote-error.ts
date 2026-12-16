@@ -215,7 +215,7 @@ export function resolveRemoteOperationErrorMessage(
       pullLikeOperation,
       translate(
         'sourceControl.remoteError.pullFastForwardOnly',
-        'Your git pull is set to fast-forward only. Run {{command}} in a terminal to merge.',
+        'Your git pull is set to fast-forward only. Run this in a terminal to merge: {{command}}',
         { command: start === -1 ? MERGE_COMMAND : message.slice(start) }
       )
     )

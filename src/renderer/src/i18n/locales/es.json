@@ -28279,7 +28279,7 @@
     "loadingReviewDetails": "Cargando detalles de la revisión…",
     "diverged": {
       "title": "La rama ha divergido",
-      "body": "{{upstream}} tiene otra versión de tu commit. Ejecuta git pull --no-rebase --no-ff en una terminal para conservar ambas o usa Force Push para conservar la tuya.",
+      "body": "{{upstream}} tiene otra versión de tu commit. Ejecuta este comando en una terminal para conservar ambas o usa Force Push para conservar la tuya. git pull --no-rebase --no-ff",
       "afterRebase": "Haz Force Push para actualizar {{upstream}} después del rebase."
     },
     "pull": {
@@ -28614,8 +28614,8 @@
         "pull": "Pull bloqueado — mueve, elimina o añade primero los archivos sin seguimiento."
       },
       "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto.",
-      "pullFastForwardOnly": "Tu git pull está configurado solo para fast-forward. Ejecuta {{command}} en una terminal para combinar.",
-      "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Ejecuta {{command}} en una terminal para conservar ambas o usa Force Push para conservar la tuya.",
+      "pullFastForwardOnly": "Tu git pull está configurado solo para fast-forward. Ejecuta este comando en una terminal para combinar: {{command}}",
+      "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Ejecuta este comando en una terminal para conservar ambas o usa Force Push para conservar la tuya. {{command}}",
       "divergedTwinsForcePush": "Haz Force Push para actualizar {{upstream}} después del rebase."
     },
     "submodule": {

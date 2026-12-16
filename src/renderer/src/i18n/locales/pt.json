@@ -367,8 +367,8 @@
         "pull": "Pull bloqueado — mova, remova ou adicione os arquivos não rastreados primeiro."
       },
       "authenticationFailed": "Falha na autenticação. Verifique suas credenciais de acesso ao remoto.",
-      "pullFastForwardOnly": "Seu git pull está configurado apenas para fast-forward. Execute {{command}} em um terminal para mesclar.",
-      "divergedTwinsPull": "{{upstream}} tem outra versão do seu commit. Execute {{command}} em um terminal para manter as duas ou use Force Push para manter a sua.",
+      "pullFastForwardOnly": "Seu git pull está configurado apenas para fast-forward. Execute este comando em um terminal para mesclar: {{command}}",
+      "divergedTwinsPull": "{{upstream}} tem outra versão do seu commit. Execute este comando em um terminal para manter as duas ou use Force Push para manter a sua. {{command}}",
       "divergedTwinsForcePush": "Faça Force Push para atualizar {{upstream}} após o rebase."
     },
     "submodule": {
@@ -487,7 +487,7 @@
     "loadingReviewDetails": "Carregando detalhes da revisão…",
     "diverged": {
       "title": "O branch divergiu",
-      "body": "{{upstream}} tem outra versão do seu commit. Execute git pull --no-rebase --no-ff em um terminal para manter as duas ou use Force Push para manter a sua.",
+      "body": "{{upstream}} tem outra versão do seu commit. Execute este comando em um terminal para manter as duas ou use Force Push para manter a sua. git pull --no-rebase --no-ff",
       "afterRebase": "Faça Force Push para atualizar {{upstream}} após o rebase."
     },
     "pull": {
