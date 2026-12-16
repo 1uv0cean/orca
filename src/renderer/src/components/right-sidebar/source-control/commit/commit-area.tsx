@@ -1,4 +1,7 @@
-import { MERGE_COMMAND, renderPullError } from '@/lib/source-control/remote/render-pull-error'
+import {
+  remoteErrorAlongsideTwins,
+  renderPullError
+} from '@/lib/source-control/remote/render-pull-error'
 import React, { useMemo } from 'react'
 import {
   ArrowDownUp,
@@ -58,8 +61,8 @@ export function CommitArea({
   commitError,
   commitFailureRecoveryPrompt,
   pushRecovery,
-  remoteActionError,
-  divergedTwinsNotice: twinsNotice,
+  remoteActionError: remoteError,
+  divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
   isFixingCommitFailureWithAI,
@@ -137,7 +140,7 @@ export function CommitArea({
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
   })
-  const divergedTwinsNotice = remoteActionError?.includes(MERGE_COMMAND) ? null : twinsNotice
+  const remoteActionError = remoteErrorAlongsideTwins(remoteError, divergedTwinsNotice)
   const describedBy = [
     commitError ? 'commit-area-error' : null,
     pushRecovery ? 'commit-area-push-error' : null,

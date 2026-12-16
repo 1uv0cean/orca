@@ -13,14 +13,16 @@ import {
   resolveStartupShell,
   type AgentStartupShell
 } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { Fragment } from 'react'
+import { Fragment, useSyncExternalStore } from 'react'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
+import { subscribeLocalRuntimeCapabilityObservation } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { MERGE_COMMAND } from '../../../../../shared/git/remotes/git-upstream-status'
 import { Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
 
-export { MERGE_COMMAND }
+const subscribeToNothing = (): (() => void) => () => {}
 
 type CommandProps = { command: string; worktreeId: string | null | undefined }
 
@@ -60,6 +62,17 @@ export function mergeCommandInMessage(message: string): string | null {
   return target ? `${MERGE_COMMAND}${target[0]}` : null
 }
 
+export function remoteErrorAlongsideTwins(
+  error: string | null,
+  twins?: string | null
+): string | null {
+  if (!twins || !error) {
+    return error
+  }
+  const command = mergeCommandInMessage(twins)
+  return command && mergeCommandInMessage(error) === command ? null : error
+}
+
 // The runtime sends canonical POSIX words. Requote only those two words for the owning terminal.
 export function terminalMergeCommand(command: string, shell: AgentStartupShell): string {
   const target = TARGET.exec(command.slice(MERGE_COMMAND.length))
@@ -76,7 +89,10 @@ export function terminalMergeCommand(command: string, shell: AgentStartupShell):
   return `${MERGE_COMMAND} --end-of-options ${words.join(' ')}`
 }
 
-function useTerminalCommand(command: string, worktreeId: CommandProps['worktreeId']): string {
+export function useTerminalCommand(
+  command: string,
+  worktreeId: CommandProps['worktreeId']
+): string {
   const enabled = !!worktreeId && command.includes("'")
   const environmentId = useAppStoreFieldsWhen(
     enabled,
@@ -88,6 +104,11 @@ function useTerminalCommand(command: string, worktreeId: CommandProps['worktreeI
     null
   )
   const entry = useRuntimeHostStatusViewSelector(environmentId, (status) => status)
+  const gitBashAvailable = useSyncExternalStore(
+    enabled && !environmentId ? subscribeLocalRuntimeCapabilityObservation : subscribeToNothing,
+    readLocalGitBashAvailability,
+    readLocalGitBashAvailability
+  )
   const shell = useAppStoreFieldsWhen(
     enabled,
     [
@@ -109,7 +130,11 @@ function useTerminalCommand(command: string, worktreeId: CommandProps['worktreeI
       )
       return resolveStartupShell(
         host.kind === 'known' ? host.platform : null,
-        resolveExecutionHostAgentStartupShell(host, state.settings?.terminalWindowsShell)
+        resolveExecutionHostAgentStartupShell(
+          host,
+          state.settings?.terminalWindowsShell,
+          gitBashAvailable
+        )
       )
     },
     'posix' as const
