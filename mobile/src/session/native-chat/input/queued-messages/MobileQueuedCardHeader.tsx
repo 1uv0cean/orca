@@ -56,7 +56,7 @@ export function MobileQueuedCardHeader({
   // While the agent works, Send all names what it does to the running reply, as each row's Send now.
   const sendAllButton = shownSendAll ? (
     <MobilePendingButton
-      style={shownSendAll.style}
+      style={[shownSendAll.style, styles.headerActionWrap]}
       pending={shownSendAll.pending}
       disabled={shownSendAll.disabled}
       onPress={shownSendAll.onPress}
@@ -84,10 +84,12 @@ export function MobileQueuedCardHeader({
         ) : mode === 'interrupt' ? (
           <CircleStop {...iconProps} />
         ) : (
-          paused && <Send {...iconProps} />
+          <Send {...iconProps} />
         )
       }
-      labelStyle={styles.actionLabel}
+      // A long translation wraps inside the button rather than clipping on a narrow phone.
+      numberOfLines={0}
+      labelStyle={[styles.actionLabel, styles.headerActionWrap]}
       spinnerColor={colors.textPrimary}
     />
   ) : null
@@ -141,7 +143,11 @@ export function MobileQueuedCardHeader({
               </>
             ) : null}
           </Pressable>
-          {largeText || !controls ? null : <View style={styles.headerControls}>{controls}</View>}
+          {largeText || !controls ? null : (
+            <View style={[styles.headerControls, paused && styles.headerControlsPaused]}>
+              {controls}
+            </View>
+          )}
         </View>
         {foldable ? (
           // The label is the fold's one accessible control; this is its larger target.
@@ -163,13 +169,18 @@ export function MobileQueuedCardHeader({
         ) : null}
       </View>
       {largeText && controls ? (
-        <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
+        <View
+          style={[
+            styles.headerActionsLine,
+            paused && styles.headerPaused,
+            paused && styles.headerControlsPaused
+          ]}
+        >
+          {controls}
+        </View>
       ) : null}
       {reason && (
-        <Text
-          style={[styles.headerNotice, !open && styles.headerNoticeFolded]}
-          accessibilityLiveRegion="polite"
-        >
+        <Text style={styles.headerNotice} accessibilityLiveRegion="polite">
           {reason}
         </Text>
       )}

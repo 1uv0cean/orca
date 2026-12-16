@@ -81,10 +81,21 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexWrap: 'wrap',
     alignItems: 'center'
   },
+  // On the title's line the fold takes the spare width; wrapped, the actions line up under the title.
   headerControls: {
+    flexShrink: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    marginLeft: 'auto'
+    columnGap: spacing.sm,
+    paddingLeft: spacing.xs
+  },
+  // Paused actions carry no side padding of their own, so the row lines them up with the title.
+  headerControlsPaused: {
+    paddingLeft: spacing.md
+  },
+  headerActionWrap: {
+    flexShrink: 1
   },
   headerFold: {
     flexGrow: 1,
@@ -102,11 +113,11 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  // Wrap header actions onto their own lines at large text sizes.
+  // Wrap header actions onto their own lines at large text sizes, under the title.
   headerActionsLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
+    justifyContent: 'flex-start',
     gap: spacing.xs,
     paddingHorizontal: spacing.xs
   },
@@ -128,16 +139,13 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     flexShrink: 0
   },
-  // Regular weight under the header, tight to the first row; a folded card keeps a little air below.
+  // Regular weight under the header, with a little air above the first row's divider.
   headerNotice: {
     color: colors.textMuted,
     fontSize: typography.metaSize,
     lineHeight: META_LINE_HEIGHT,
     paddingHorizontal: spacing.md,
     paddingTop: 0,
-    paddingBottom: 0
-  },
-  headerNoticeFolded: {
     paddingBottom: spacing.xs
   },
   headerLabelPaused: {

@@ -11,7 +11,6 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mapSettledWithConcurrency } from '../../../../../../src/shared/concurrency/map-with-concurrency'
 import type {
   AgentSessionQueuedMessage,
@@ -24,6 +23,7 @@ import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-ses
 import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
+  createStatedFailureFacts,
   mobileQueuedMessageCards,
   type MobileQueuedMessageCard
 } from './mobile-structured-queued-message-cards'
@@ -62,7 +62,6 @@ export type MobileStructuredQueuedMessageControls = {
   holds: (messageId: string) => boolean
 }
 
-const NO_ITEMS: readonly AgentJournalRenderItem[] = []
 const NO_ROWS: readonly NativeChatMessage[] = []
 
 export function useMobileStructuredQueuedMessageControls(args: {
@@ -120,10 +119,10 @@ export function useMobileStructuredQueuedMessageControls(args: {
     messages: queuedMessages,
     reorderCapable: args.reorderCapable === true
   })
-  // Only a returned card's caption reads the transcript, so streaming leaves the cards alone otherwise.
-  const failureItems = queuedMessages?.some((draft) => draft.state === 'returned')
-    ? (args.journalItems ?? NO_ITEMS)
-    : null
+  // Only a returned card's caption reads the transcript; unchanged failures keep the cards.
+  const failureFacts = useMemo(() => createStatedFailureFacts(), [])
+  const returned = queuedMessages?.some((draft) => draft.state === 'returned')
+  const statedFailures = failureFacts(returned ? args.journalItems : undefined)
   const hostUpdate = useHostUpdateToast().message
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
@@ -131,7 +130,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
       chatAgent: args.chatAgent,
       queuePaused,
       agentName: args.agentName,
-      statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
+      statedFailures,
       hostUpdate
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.
@@ -141,7 +140,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     agentWorking,
     args.agentName,
     args.chatAgent,
-    failureItems,
+    statedFailures,
     hostUpdate,
     orderedMessages,
     queuePaused,

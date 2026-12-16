@@ -50,7 +50,6 @@ it.each([false, true])('keeps paused queue actions together with large text %s',
       )
     )
     const header = container.querySelector('[data-testid="queued-header"]')!
-    const chevron = header.querySelector('[data-testid="queued-fold-chevron"]')
     const actionRow = largeText ? header.nextElementSibling! : header
     const actions = [...actionRow.querySelectorAll('[role="button"][aria-label]')].filter(
       (button) => button.getAttribute('data-testid') !== 'queued-fold-toggle'
@@ -58,8 +57,6 @@ it.each([false, true])('keeps paused queue actions together with large text %s',
     expect(actions.map((button) => button.textContent)).toEqual(['Send all', 'Resume', ''])
     expect(actions[0]?.getAttribute('aria-disabled')).toBe('true')
     expect(actions[2]?.getAttribute('aria-label')).toBe('Delete all')
-    expect(chevron?.previousElementSibling).toBe(header.firstElementChild)
-    expect(header.firstElementChild?.contains(actions[2]!)).toBe(!largeText)
     expect(actionRow.nextElementSibling?.textContent).toBe(
       'A queued message is held and must be sent on its own.'
     )

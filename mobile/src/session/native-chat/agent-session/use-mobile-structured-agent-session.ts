@@ -223,7 +223,7 @@ export function useMobileStructuredAgentSession(
     transcriptShown: messages.length > 0,
     queueCurrent: state.status !== 'loading' && savedAt === null,
     batchWorking: busy,
-    batchTurn: { turnId, queueSendsNext, steering: options.steering, sending: sendsOut.sending() },
+    batchTurn: { turnId, queueSendsNext, steering: options.steering, sendsOut, sends },
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,

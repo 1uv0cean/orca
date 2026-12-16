@@ -86,13 +86,14 @@ export function useMobileStructuredAgentMutate(args: {
 /** `busy`: another send is out, so the button is disabled without a reason to show. */
 export type MobileQueueBatchControl = QueueBatchControl & { busy?: boolean }
 
-/** The running turn Send all may join on a host that takes it. */
+/** The running turn Send all may join on a host that takes it, and this phone's own sends. */
 export type MobileQueuedBatchTurn = {
   turnId: string | null
   queueSendsNext: boolean
-  steering?: string
-  /** This phone's own send is still out. */
-  sending: boolean
+  /** Undefined until the options read answers: the batch then waits rather than guess. */
+  steering?: 'inject' | 'queue'
+  sendsOut: { sending: () => boolean }
+  sends: { unconfirmed: boolean }
 }
 
 export function useMobileQueuedBatch(
@@ -117,21 +118,25 @@ export function useMobileQueuedBatch(
     args.batchLiveCapable === true,
     turn?.turnId,
     turn?.queueSendsNext === true,
-    turn?.steering === 'queue'
+    turn?.steering === 'queue' ? 'interrupt' : turn?.steering === 'inject' ? 'steer' : undefined
   )
+  const sending = turn?.sendsOut.sending() === true
   const batchBlock = queueBatchClientBlock({
     stopping: args.batchStopping,
     prompt: args.batchPromptOpen,
     editing,
-    working: args.batchWorking === true && !live,
+    // A send whose outcome is unknown may already be in the running turn: wait rather than join it.
+    working: (args.batchWorking === true && !live) || turn?.sends.unconfirmed === true,
     unavailable: !current
   })
   const batchShown = args.batchCapable === true && cards.length >= 2
   const offer = useMemo(() => createQueueBatchOffer(), [])
-  const batchOffer = batchShown ? offer(queuedMessages, cards, batchBlock, live) : undefined
+  // Below two cards, or on another chat without a batch, the last queue is let go.
+  const batchOffer = batchShown ? offer(queuedMessages, cards, batchBlock, live) : offer.clear()
   const attemptRef = useRef<{ sessionKey: string; attempt: QueueBatchAttempt } | null>(null)
   const sendAll = useCallback(async (): Promise<boolean> => {
-    const batch = batchOffer?.batch
+    // Built here, never in render: a disabled control must not allocate its payload.
+    const batch = sending ? undefined : batchOffer?.buildBatch?.()
     if (!batch) {
       return false
     }
@@ -155,12 +160,12 @@ export function useMobileQueuedBatch(
       }
     }
     return resolved(result.status === 'accepted')
-  }, [batchOffer, mutate, onSendError, resolved, sessionKey, t])
+  }, [batchOffer, mutate, onSendError, resolved, sending, sessionKey, t])
   return batchOffer
     ? {
         block: batchOffer.block,
         mode: batchOffer.mode,
-        busy: turn?.sending === true,
+        busy: sending,
         send: sendAll
       }
     : undefined

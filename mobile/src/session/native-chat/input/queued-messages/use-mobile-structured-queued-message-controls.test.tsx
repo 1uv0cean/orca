@@ -5,6 +5,49 @@ import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/age
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
 
+// Counts offers built, payloads built and cache releases at the shared offer's boundary.
+const counts = vi.hoisted(() => ({ offers: 0, builds: 0, clears: 0 }))
+vi.mock(
+  '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch')
+      >()
+    return {
+      ...actual,
+      createQueueBatchOffer: () => {
+        const inner = actual.createQueueBatchOffer()
+        const seen = new WeakMap<object, ReturnType<typeof inner>>()
+        const offer = (...input: Parameters<typeof inner>) => {
+          const result = inner(...input)
+          let counted = seen.get(result)
+          if (!counted) {
+            counts.offers += 1
+            const build = result.buildBatch
+            counted = build
+              ? ({
+                  mode: result.mode,
+                  buildBatch: () => {
+                    counts.builds += 1
+                    return build()
+                  }
+                } as ReturnType<typeof inner>)
+              : result
+            seen.set(result, counted)
+          }
+          return counted
+        }
+        return Object.assign(offer, {
+          clear: () => {
+            counts.clears += 1
+            return inner.clear()
+          }
+        })
+      }
+    }
+  }
+)
 vi.mock('../../../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: 'Update host' })
 }))
@@ -46,6 +89,7 @@ async function show(args: Args) {
 afterEach(() => {
   act(() => view?.unmount())
   view = undefined
+  Object.assign(counts, { offers: 0, builds: 0, clears: 0 })
 })
 
 it('sends the paused online queue using host capability, membership and one retry identity', async () => {
@@ -105,36 +149,19 @@ it('sends the paused online queue using host capability, membership and one retr
   expect(controls?.cards.map(({ messageId }) => messageId)).toEqual(['first', 'second'])
 })
 
-it('joins the running turn only on a live host, as steer or interrupt, without re-walking unchanged cards', async () => {
-  const text = (messageId: string) => ({
-    kind: 'message' as const,
-    role: 'user' as const,
-    blocks: [{ type: 'text' as const, text: messageId }]
-  })
-  const messages: AgentSessionQueuedMessage[] = ['first', 'second'].map((messageId, position) => ({
-    messageId,
+function queue(count: number, revision = 'rev', extra: Partial<AgentSessionQueuedMessage> = {}) {
+  return Array.from({ length: count }, (_, position): AgentSessionQueuedMessage => ({
+    messageId: `m${position}`,
     position,
     state: 'waiting',
-    body: text(messageId),
-    ...(position === 0 ? { batchRevision: 'rev' } : {})
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `note ${position}` }] },
+    ...(position === 0 ? { batchRevision: revision } : {}),
+    ...(position === 1 ? extra : {})
   }))
-  const withImage: AgentSessionQueuedMessage[] = [
-    { ...messages[0]!, batchRevision: 'rev-image' },
-    {
-      ...messages[1]!,
-      body: {
-        ...text('second'),
-        blocks: [...text('second').blocks, { type: 'image-ref', path: 'a.png' }]
-      }
-    }
-  ]
-  const sent: unknown[] = []
-  const live = structuredAgentSessionHostSupport([
-    'agent-session.queue-batch.v1',
-    'agent-session.queue-batch-live.v1'
-  ])
-  expect(live.queueBatchLive).toBe(true)
-  const args: Args = {
+}
+
+function liveArgs(sent: unknown[]): Args {
+  return {
     sessionKey: 'paired-chat',
     sessionId: 'chat',
     client: null,
@@ -143,13 +170,16 @@ it('joins the running turn only on a live host, as steer or interrupt, without r
     editCapable: false,
     transcriptShown: false,
     queueCurrent: true,
-    queuedMessages: messages,
+    queuedMessages: queue(2),
     queuePause: null,
     submissions: [],
     appendComposerText: undefined,
     onSendError: () => {},
     batchCapable: true,
-    batchLiveCapable: live.queueBatchLive,
+    batchLiveCapable: structuredAgentSessionHostSupport([
+      'agent-session.queue-batch.v1',
+      'agent-session.queue-batch-live.v1'
+    ]).queueBatchLive,
     batchWorking: true,
     agentWorking: true,
     chatAgent: 'claude',
@@ -158,42 +188,48 @@ it('joins the running turn only on a live host, as steer or interrupt, without r
       return { status: 'rejected' }
     }
   }
-  // Each streamed render hands over a fresh turn object for the same running turn.
-  const turn = (fields: Partial<NonNullable<Args['batchTurn']>> = {}) => ({
+}
+
+// Each render hands over fresh objects for the same running turn, as a streamed update does.
+function turn(fields: Partial<NonNullable<Args['batchTurn']>> & { sending?: boolean } = {}) {
+  const { sending = false, ...rest } = fields
+  return {
     turnId: 'turn-7',
     queueSendsNext: false,
-    sending: false,
-    ...fields
-  })
-  const batch = (liveTurnId?: string) => ({
-    ...(liveTurnId ? { liveTurnId } : {}),
-    revision: 'rev',
-    messageIds: ['first', 'second']
-  })
+    steering: 'inject' as const,
+    sendsOut: { sending: () => sending },
+    sends: { unconfirmed: false },
+    ...rest
+  }
+}
 
+const ids = (count: number) => Array.from({ length: count }, (_, index) => `m${index}`)
+
+it('joins the running turn only once steering is known, as steer or interrupt', async () => {
+  const sent: unknown[] = []
+  const args = liveArgs(sent)
+  // The options read has not answered: never promise Steer all.
+  const unknown = (await show({ ...args, batchTurn: turn({ steering: undefined }) })).sendAll!
+  expect([unknown.block, unknown.mode]).toEqual(['working', undefined])
   const steer = (await show({ ...args, batchTurn: turn() })).sendAll!
   expect([steer.block, steer.mode, steer.busy]).toEqual([undefined, 'steer', false])
-  for (let update = 0; update < 20; update += 1) {
-    expect((await show({ ...args, batchTurn: turn() })).sendAll?.send).toBe(steer.send)
-  }
   await steer.send()
-  expect(sent.at(-1)).toEqual(batch('turn-7'))
-
+  expect(sent.at(-1)).toEqual({ liveTurnId: 'turn-7', revision: 'rev', messageIds: ids(2) })
   const interrupt = (await show({ ...args, batchTurn: turn({ steering: 'queue' }) })).sendAll!
   expect(interrupt.mode).toBe('interrupt')
-  await interrupt.send()
-  expect(sent.at(-1)).toEqual(batch('turn-7'))
 
   // Hermes steers plain text with its command; an image in the second card interrupts instead.
   const hermes = { ...args, chatAgent: 'hermes', batchTurn: turn() }
   expect((await show(hermes)).sendAll?.mode).toBe('steer')
+  const image = { type: 'image-ref' as const, path: 'a.png' }
+  const withImage = queue(2, 'rev-image', {
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'see' }, image] }
+  })
   expect((await show({ ...hermes, queuedMessages: withImage })).sendAll?.mode).toBe('interrupt')
 
-  // This phone's own send is out: disabled, with no wait reason.
-  const sending = (await show({ ...args, batchTurn: turn({ sending: true }) })).sendAll!
-  expect([sending.block, sending.busy]).toEqual([undefined, true])
-
-  // The queue about to drain itself, or an older host, still waits for the agent.
+  // An unknown earlier send may already be in the turn; the queue about to drain or an older host waits.
+  const unconfirmed = turn({ sends: { unconfirmed: true } })
+  expect((await show({ ...args, batchTurn: unconfirmed })).sendAll?.block).toBe('working')
   expect((await show({ ...args, batchTurn: turn({ queueSendsNext: true }) })).sendAll?.block).toBe(
     'working'
   )
@@ -202,5 +238,66 @@ it('joins the running turn only on a live host, as steer or interrupt, without r
   const idle = (await show({ ...older, batchWorking: false, agentWorking: false })).sendAll!
   expect(idle.mode).toBe('send')
   await idle.send()
-  expect(sent.at(-1)).toEqual(batch())
+  expect(sent.at(-1)).toEqual({ revision: 'rev', messageIds: ids(2) })
 })
+
+it.each([51, 510])(
+  'builds no payload while disabled or streaming with %i cards, and lets a drained queue go',
+  async (count) => {
+    const sent: unknown[] = []
+    const args = { ...liveArgs(sent), queuedMessages: queue(count) }
+    // This phone's own send is out while a newer queue revision arrives.
+    await show({ ...args, batchTurn: turn({ sending: true }) })
+    const busy = (
+      await show({
+        ...args,
+        queuedMessages: queue(count, 'rev-2'),
+        batchTurn: turn({ sending: true })
+      })
+    ).sendAll!
+    expect([busy.block, busy.busy]).toEqual([undefined, true])
+    expect(await busy.send()).toBe(false)
+    expect([counts.builds, sent]).toEqual([0, []])
+
+    // A returned card reads the transcript; 100 text-only frames keep the cards and the offer.
+    const returned = queue(count, 'rev-3', { state: 'returned' })
+    const frame = (text: string) => ({
+      ...args,
+      queuedMessages: returned,
+      batchTurn: turn(),
+      journalItems: [
+        {
+          itemId: 'reply',
+          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+        }
+      ] as unknown as Args['journalItems']
+    })
+    const first = await show(frame('a'))
+    const offers = counts.offers
+    for (let update = 0; update < 100; update += 1) {
+      const next = await show(frame(`a${update}`))
+      expect(next.cards).toBe(first.cards)
+    }
+    expect([counts.offers - offers, counts.builds]).toEqual([0, 0])
+    await first.sendAll!.send()
+    expect(counts.builds).toBe(1)
+    expect(sent).toEqual([{ liveTurnId: 'turn-7', revision: 'rev-3', messageIds: ids(count) }])
+
+    // Drained, disabled or another chat without a batch: the cached queue is released.
+    for (const gone of [
+      { ...args, queuedMessages: queue(1, 'rev-4'), batchTurn: turn() },
+      { ...args, batchCapable: false, batchTurn: turn() },
+      { ...args, sessionKey: 'other', sessionId: 'other', queuedMessages: null, batchTurn: turn() }
+    ]) {
+      await show(args)
+      const clears = counts.clears
+      expect((await show(gone)).sendAll).toBeUndefined()
+      expect(counts.clears).toBeGreaterThan(clears)
+    }
+    const reopened = (
+      await show({ ...args, queuedMessages: queue(count, 'rev-5'), batchTurn: turn() })
+    ).sendAll!
+    await reopened.send()
+    expect(sent.at(-1)).toEqual({ liveTurnId: 'turn-7', revision: 'rev-5', messageIds: ids(count) })
+  }
+)
