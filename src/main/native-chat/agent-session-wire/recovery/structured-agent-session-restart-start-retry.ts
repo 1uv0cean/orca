@@ -31,7 +31,7 @@ export type RestartStartRetry = {
   attempt: number
   teardownId: string
   identity: string
-  account?: AgentSessionAccountHome
+  account?: AgentSessionAccountHome | null
   retryId?: string
   deferred?: boolean
   admitted?: boolean
@@ -81,7 +81,7 @@ export function createRestartStartRetries(
       return undefined
     }
     try {
-      return (await launchAccountHome?.(record, 'identity')) ?? record.accountHome
+      return (await launchAccountHome?.(record, 'identity')) ?? null
     } catch {
       return undefined
     }
@@ -89,9 +89,9 @@ export function createRestartStartRetries(
   async function wanted(id: string, ticket: RestartStartRetry) {
     const home = await account(id)
     return (
-      home &&
-      ticket.account &&
-      agentSessionAccountHomesEqual(home, ticket.account) &&
+      (home === null
+        ? ticket.account === null
+        : home && ticket.account && agentSessionAccountHomesEqual(home, ticket.account)) &&
       current(id, ticket)
     )
   }

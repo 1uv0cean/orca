@@ -76,7 +76,9 @@ export function createRetryWaves(
     },
     retryAccount(id: string, messageId: string) {
       const ticket = pending.get(id)
-      return ticket?.admitted && ticket.retryId === messageId ? ticket.account : undefined
+      return ticket?.admitted && ticket.retryId === messageId
+        ? (ticket.account ?? undefined)
+        : undefined
     },
     started(id: string) {
       const ticket = pending.get(id)

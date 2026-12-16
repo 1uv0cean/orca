@@ -392,3 +392,27 @@ it('fences a cold Claude launch if the selection changes after retry admission',
   expect(launchChecked).toBe(true)
   expect(fenced).toBe(true)
 })
+
+it('does not fence a desktop-managed retry to its founding home without a live selection', async () => {
+  const id = 'chat-worker'
+  const { restartResume, byId, attempts } = await createRestartHarness(
+    {
+      sessions: [{ sessionId: id, behavior: 'offline' }],
+      answerWaitMs: 500
+    },
+    false
+  )
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await restartResume.continueAfterRestart(undefined, 'launch', undefined, { automatic: true })
+  const journal = byId.get(id)!.journal
+  const append = journal.appendSubmission.bind(journal)
+  const fences: unknown[] = []
+  vi.spyOn(journal, 'appendSubmission').mockImplementationOnce(async (input) => {
+    fences.push(restartResume.retryAccount(id, input.clientMessageId))
+    return append(input)
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.waitFor(() => expect(attempts).toHaveLength(2))
+  await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
+  expect(fences).toEqual([undefined])
+})
