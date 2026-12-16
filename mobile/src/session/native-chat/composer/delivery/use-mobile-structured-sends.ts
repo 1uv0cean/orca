@@ -296,11 +296,12 @@ export function useMobileStructuredSends(args: {
     if (settled.size === 0) {
       return
     }
+    // Before settling: a send already held when its row came is not an early echo.
+    noteEchoes(sends, settled)
     settle(settled)
     for (const id of mobileNativeChatInFlightSendIds(settled)) {
       settleMobileNativeChatInFlightSend(id)
     }
-    noteEchoes(sends, settled)
     forget(settled)
   }, [asking, cursor, forget, holds, noteEchoes, recorded, sends, settle])
 

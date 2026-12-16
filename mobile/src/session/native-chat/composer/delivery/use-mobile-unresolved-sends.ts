@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { UnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
 
 type Unresolved = {
@@ -7,6 +7,9 @@ type Unresolved = {
   /** How many each chat has, so a render asks one lookup rather than scanning every send. */
   chats: ReadonlyMap<string, number>
 }
+
+/** Early echoes kept for a lost reply that may still ask, oldest let go first. */
+const ECHOES_KEPT = 64
 
 function count(chats: Map<string, number>, chat: string, by: 1 | -1): void {
   const next = (chats.get(chat) ?? 0) + by
@@ -27,26 +30,43 @@ export function useMobileUnresolvedSends(
     chats: new Map()
   }))
   // Sends the host recorded while their reply was still out: a lost reply then has nothing to wait on.
+  // Kept, not consumed, so each caller handling the same lost reply finds it.
   const [echoed] = useState(() => new Set<string>())
-  const resolve = useCallback((ids: Iterable<string>) => {
-    setUnresolved((previous) => {
-      let next: { ids: Map<string, string>; chats: Map<string, number> } | null = null
+  // Held right now, read by the settle pass in the same effect where state has not caught up.
+  const [held] = useState(() => new Set<string>())
+  useEffect(
+    () => () => {
+      echoed.clear()
+      held.clear()
+    },
+    [echoed, held]
+  )
+  const resolve = useCallback(
+    (ids: Iterable<string>) => {
       for (const id of ids) {
-        const chat = previous.ids.get(id)
-        if (chat !== undefined) {
-          next ??= { ids: new Map(previous.ids), chats: new Map(previous.chats) }
-          next.ids.delete(id)
-          count(next.chats, chat, -1)
-        }
+        held.delete(id)
       }
-      return next ?? previous
-    })
-  }, [])
+      setUnresolved((previous) => {
+        let next: { ids: Map<string, string>; chats: Map<string, number> } | null = null
+        for (const id of ids) {
+          const chat = previous.ids.get(id)
+          if (chat !== undefined) {
+            next ??= { ids: new Map(previous.ids), chats: new Map(previous.chats) }
+            next.ids.delete(id)
+            count(next.chats, chat, -1)
+          }
+        }
+        return next ?? previous
+      })
+    },
+    [held]
+  )
   const hold = useCallback(
     (id: string, fire: () => void) => {
-      if (echoed.delete(id)) {
+      if (echoed.has(id)) {
         return
       }
+      held.add(id)
       setUnresolved((previous) => {
         const prior = previous.ids.get(id)
         if (prior === sessionKey) {
@@ -61,7 +81,7 @@ export function useMobileUnresolvedSends(
       })
       holds.hold(id, fire)
     },
-    [echoed, holds, sessionKey]
+    [echoed, held, holds, sessionKey]
   )
   const settle = useCallback(
     (ids: ReadonlySet<string>) => {
@@ -78,13 +98,17 @@ export function useMobileUnresolvedSends(
       sends: readonly { clientMessageId: string; phase?: string }[],
       settled: ReadonlySet<string>
     ) => {
-      for (const send of sends) {
-        if (settled.has(send.clientMessageId) && send.phase !== 'recorded') {
-          echoed.add(send.clientMessageId)
+      for (const { clientMessageId: id, phase } of sends) {
+        // Only a send still awaiting its first outcome, with no hold that a late row cancels.
+        if (settled.has(id) && phase !== 'recorded' && !held.has(id)) {
+          echoed.add(id)
+          if (echoed.size > ECHOES_KEPT) {
+            echoed.delete(echoed.values().next().value!)
+          }
         }
       }
     },
-    [echoed]
+    [echoed, held]
   )
   const replied = useCallback((id: string) => echoed.delete(id), [echoed])
   return {

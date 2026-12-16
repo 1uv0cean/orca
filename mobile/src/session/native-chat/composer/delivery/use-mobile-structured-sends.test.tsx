@@ -200,3 +200,40 @@ it.each([51, 510])(
     expect([reads, saveDraft.mock.calls.length]).toEqual([0, 0])
   }
 )
+
+it('keeps an already recorded send unheld when both lost-reply handlers ask', () => {
+  vi.useFakeTimers()
+  const confirmRecorded = vi.fn(() => null)
+  const snapshot = { ...base, confirmRecorded, queuedMessages: echo('early') }
+  show(snapshot)
+  act(() => sends!.accept(send('early')))
+  // The send hook and the chat's send bridge each handle the same unknown reply.
+  act(() => {
+    sends!.holdUnconfirmed('early', () => {})
+    sends!.holdUnconfirmed('early', () => {})
+  })
+  expect([show(snapshot).unconfirmed, vi.getTimerCount()]).toEqual([false, 0])
+  act(() => {
+    vi.advanceTimersByTime(UNCONFIRMED_SEND_DEADLINE_MS)
+  })
+  expect(confirmRecorded).not.toHaveBeenCalled()
+})
+
+it.each([51, 510])('retains nothing after %i late echoes of held sends', (cycles) => {
+  vi.useFakeTimers()
+  show(base)
+  const ids = Array.from({ length: cycles }, (_, cycle) => `late-${cycle}`)
+  for (const id of ids) {
+    act(() => sends!.accept(send(id)))
+    act(() => sends!.holdUnconfirmed(id, () => {}))
+    expect(show({ ...base, queuedMessages: echo(id) }).unconfirmed).toBe(false)
+  }
+  expect(vi.getTimerCount()).toBe(0)
+  // A remembered id would skip its hold: every one still takes a real deadline.
+  act(() => {
+    for (const id of ids) {
+      sends!.holdUnconfirmed(id, () => {})
+    }
+  })
+  expect(vi.getTimerCount()).toBe(cycles)
+})
