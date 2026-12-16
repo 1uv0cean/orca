@@ -80,7 +80,7 @@ export function useMobileStructuredSends(args: {
   // Expired holds whose host lookup is out: a row arriving meanwhile still settles them.
   const [asking] = useState(() => new Set<string>())
   // Every held or still-asked send, so the chat's other controls can wait on it.
-  const { hold, settle, resolve, unconfirmed } = useMobileUnresolvedSends(sessionKey, holds)
+  const { hold, settle, resolve, held, unconfirmed } = useMobileUnresolvedSends(sessionKey, holds)
   useLayoutEffect(() => {
     holds.setConnected(connected)
   }, [connected, holds])
@@ -277,11 +277,12 @@ export function useMobileStructuredSends(args: {
 
   const sends = sendsBySession[sessionKey] ?? NO_SENDS
   useEffect(() => {
-    const held = [...holds.keys(), ...asking]
-    if (sends.length === 0 && held.length === 0) {
+    // Holds and their lookups, so a send the host recorded before its reply was lost settles at once.
+    const unsettled = [...held.keys()]
+    if (sends.length === 0 && unsettled.length === 0) {
       return
     }
-    const settled = recorded([...sends.map((send) => send.clientMessageId), ...held])
+    const settled = recorded([...sends.map((send) => send.clientMessageId), ...unsettled])
     for (const send of sends) {
       if (structuredAgentSessionReadCoversSend(cursor, send.recordedCursor)) {
         settled.add(send.clientMessageId)
@@ -297,7 +298,7 @@ export function useMobileStructuredSends(args: {
     if (sends.some((send) => settled.has(send.clientMessageId))) {
       forget(settled)
     }
-  }, [asking, cursor, forget, holds, recorded, sends, settle])
+  }, [cursor, forget, held, recorded, sends, settle])
 
   useEffect(() => {
     mountedRef.current = true

@@ -301,3 +301,44 @@ it.each([51, 510])(
     expect(sent.at(-1)).toEqual({ liveTurnId: 'turn-7', revision: 'rev-5', messageIds: ids(count) })
   }
 )
+
+it.each([51, 510])(
+  'reads a returned card’s %i transcript items only when the transcript changes',
+  async (count) => {
+    let reads = 0
+    const transcript = (text: string, failure?: unknown) => {
+      const items = Array.from({ length: count }, (_, index) => ({
+        itemId: `item-${index}`,
+        body:
+          failure && index === count - 1
+            ? { kind: 'status', failure }
+            : { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+      }))
+      return new Proxy(items, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) {
+            reads += 1
+          }
+          return Reflect.get(target, key, receiver)
+        }
+      }) as unknown as Args['journalItems']
+    }
+    const args = {
+      ...liveArgs([]),
+      queuedMessages: queue(2, 'rev', { state: 'returned' }),
+      batchTurn: turn(),
+      journalItems: transcript('a')
+    }
+    const first = await show(args)
+    reads = 0
+    for (let update = 0; update < 100; update += 1) {
+      expect((await show({ ...args, batchTurn: turn() })).cards).toBe(first.cards)
+    }
+    expect(reads).toBe(0)
+    // Streamed text is read once and keeps the cards; a new failure changes them.
+    expect((await show({ ...args, journalItems: transcript('ab') })).cards).toBe(first.cards)
+    expect(reads).toBe(count)
+    const failed = await show({ ...args, journalItems: transcript('ab', { kind: 'notSignedIn' }) })
+    expect(failed.cards).not.toBe(first.cards)
+  }
+)

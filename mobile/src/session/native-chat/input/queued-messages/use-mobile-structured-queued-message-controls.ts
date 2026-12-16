@@ -122,7 +122,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   // Only a returned card's caption reads the transcript; unchanged failures keep the cards.
   const failureFacts = useMemo(() => createStatedFailureFacts(), [])
   const returned = queuedMessages?.some((draft) => draft.state === 'returned')
-  const statedFailures = failureFacts(returned ? args.journalItems : undefined)
+  const failureItems = returned ? args.journalItems : undefined
+  const statedFailures = useMemo(() => failureFacts(failureItems), [failureFacts, failureItems])
   const hostUpdate = useHostUpdateToast().message
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {

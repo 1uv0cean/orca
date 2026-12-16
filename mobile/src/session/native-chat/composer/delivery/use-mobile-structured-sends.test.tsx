@@ -108,3 +108,56 @@ it('holds a send saved before the chat reopened until the host records it', () =
   expect(show(base).unconfirmed).toBe(true)
   expect(show({ ...base, queuedMessages: echo('reclaimed') }).unconfirmed).toBe(false)
 })
+
+it('settles a lost reply at once when the host already holds the send', () => {
+  const snapshot = { ...base, queuedMessages: echo('early') }
+  show(snapshot)
+  act(() => {
+    sends!.accept(send('early'))
+  })
+  act(() => {
+    sends!.holdUnconfirmed('early', () => {})
+  })
+  expect(sends!.unconfirmed).toBe(false)
+  expect(show(snapshot).unconfirmed).toBe(false)
+})
+
+it.each([51, 510])('answers for its chat without visiting %i unresolved sends', (count) => {
+  vi.useFakeTimers()
+  show(base)
+  act(() => {
+    for (let index = 0; index < count; index += 1) {
+      sends!.holdUnconfirmed(`lost-${index}`, () => {})
+    }
+  })
+  // Entries visited in maps holding the unresolved sends, through any iteration.
+  let visits = 0
+  const proto = Map.prototype as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>
+  const spied = ['keys', 'values', 'entries', 'forEach', Symbol.iterator] as const
+  const originals = spied.map((name) => proto[name]!)
+  spied.forEach((name, index) => {
+    proto[name] = function (this: unknown, ...input: unknown[]) {
+      // Only the unresolved sends count: React's own bookkeeping maps are tiny.
+      const size = (this as Map<unknown, unknown>).size
+      visits += size >= count ? size : 0
+      return originals[index]!.apply(this, input)
+    }
+  })
+  try {
+    for (let render = 0; render < 100; render += 1) {
+      expect(show(base).unconfirmed).toBe(true)
+    }
+  } finally {
+    spied.forEach((name, index) => {
+      proto[name] = originals[index]!
+    })
+  }
+  expect(visits).toBe(0)
+  // Another chat has none; a late echo for one send leaves the rest; the hand-back ends them all.
+  expect(show({ ...base, sessionKey: 'chat-b', sessionId: 'chat-b' }).unconfirmed).toBe(false)
+  expect(show({ ...base, queuedMessages: echo('lost-0') }).unconfirmed).toBe(true)
+  act(() => {
+    vi.advanceTimersByTime(UNCONFIRMED_SEND_DEADLINE_MS)
+  })
+  expect(show(base).unconfirmed).toBe(false)
+})
