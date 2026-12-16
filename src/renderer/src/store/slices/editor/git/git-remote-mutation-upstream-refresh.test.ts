@@ -80,7 +80,6 @@ describe('upstream refresh after a remote mutation', () => {
   })
 
   it.each([
-    { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: false },
     { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: true },
     { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: false, hasPatchIdCollision: true }
   ])(

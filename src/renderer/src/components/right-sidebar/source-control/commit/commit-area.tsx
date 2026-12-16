@@ -262,7 +262,7 @@ export function CommitArea({
           className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
         >
           <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">{renderPullError(divergedTwinsNotice)}</span>
+          <span className="min-w-0">{renderPullError(divergedTwinsNotice, worktreeId)}</span>
         </p>
       ) : null}
       <CommitNotices

@@ -1,7 +1,46 @@
 import { pullMergeCommand } from '../../../../../shared/git/remotes/git-upstream-status'
-import { mergeCommandInMessage } from './render-pull-error'
+import { pullRuntimeGit } from '@/runtime/source-control/git/runtime-git-sync-client'
+import { mergeCommandInMessage, terminalMergeCommand } from './render-pull-error'
 import { describe, expect, it } from 'vitest'
 import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
+
+describe('Pull recovery commands', () => {
+  it.each([
+    ['posix', `'fix/it'"'"'s&ready'`],
+    ['powershell', "'fix/it''s&ready'"],
+    ['cmd', `"fix/it's&ready"`]
+  ] as const)('quotes the target for %s and leaves plain words alone', (shell, quoted) => {
+    const prefix = 'git pull --no-rebase --no-ff --end-of-options origin '
+    const command = pullMergeCommand({ remoteName: 'origin', branchName: "fix/it's&ready" })
+    expect(mergeCommandInMessage(command)).toBe(command)
+    expect(terminalMergeCommand(command, shell)).toBe(`${prefix}${quoted}`)
+    expect(terminalMergeCommand(`${prefix}topic`, shell)).toBe(`${prefix}topic`)
+  })
+
+  it('preserves a nonbreaking space within a quoted ref', () => {
+    const command = pullMergeCommand({ remoteName: 'origin', branchName: 'fix/a\u00a0b' })
+    expect(mergeCommandInMessage(command)).toBe(command)
+    expect(terminalMergeCommand(command, 'cmd')).toBe(
+      'git pull --no-rebase --no-ff --end-of-options origin "fix/a\u00a0b"'
+    )
+  })
+
+  it('rejects a diverged Sync without verified tips before contacting the runtime', async () => {
+    await expect(
+      pullRuntimeGit(
+        { target: { kind: 'local' }, worktreeId: 'wt', worktreePath: '/repo' },
+        undefined,
+        {
+          hasUpstream: true,
+          upstreamName: 'origin/topic',
+          ahead: 1,
+          behind: 1,
+          behindCommitsArePatchEquivalent: false
+        }
+      )
+    ).rejects.toThrow('Sync stopped')
+  })
+})
 
 describe('resolveRemoteOperationErrorMessage', () => {
   it('offers a merge command only for a native Pull refusal, including the pull stage of Sync', () => {

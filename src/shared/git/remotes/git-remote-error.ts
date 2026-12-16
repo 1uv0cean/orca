@@ -321,7 +321,7 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
 
 // Why: require a `fatal:` prefix so wrapped command text or hook/progress output can't spuriously match and mask real failures.
 const NO_UPSTREAM_PHRASE_PATTERN =
-  /no upstream configured|no tracking information|HEAD does not point|Needed a single revision|ambiguous argument 'HEAD@\{u\}'/i
+  /no upstream configured|no tracking information|HEAD does not point|Needed a single revision|ambiguous argument 'HEAD@\{u\}(?:\^\{commit\})?'/i
 const FATAL_PREFIX_PATTERN = /(^|\n)fatal:/i
 
 export function isNoUpstreamError(error: unknown): boolean {

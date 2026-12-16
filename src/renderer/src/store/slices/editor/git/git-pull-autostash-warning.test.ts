@@ -24,19 +24,7 @@ const stashedWarning =
   "Pulled. Your uncommitted changes didn't reapply cleanly; they're saved in the stash."
 
 function upstream(ahead: number, behind: number): GitUpstreamStatus {
-  return {
-    hasUpstream: true,
-    upstreamName: 'origin/x',
-    ahead,
-    behind,
-    ...(ahead && behind
-      ? {
-          headOid: 'a'.repeat(40),
-          upstreamOid: 'b'.repeat(40),
-          behindCommitsArePatchEquivalent: false
-        }
-      : {})
-  }
+  return { hasUpstream: true, upstreamName: 'origin/x', ahead, behind }
 }
 
 describe('a pull whose autostashed edits did not reapply', () => {

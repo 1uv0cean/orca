@@ -1,4 +1,3 @@
-import { renderPullError } from '@/lib/source-control/remote/render-pull-error'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
@@ -22,7 +21,6 @@ import {
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
 import {
-  syncComparisonInconclusive,
   hasUpstreamPatchIdCollision,
   shouldForcePushWithLeaseForUpstream
 } from '../../../../../../shared/git/remotes/git-upstream-status'
@@ -42,11 +40,7 @@ export function createGitRemoteSync(
         await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
-        if (
-          shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) ||
-          divergedTwins ||
-          syncComparisonInconclusive(upstreamStatusBeforePull)
-        ) {
+        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
@@ -57,7 +51,8 @@ export function createGitRemoteSync(
           )
         }
         autostashConflict =
-          (await pullRuntimeGit(context, pushTarget, true)).autostashConflict === true
+          (await pullRuntimeGit(context, pushTarget, upstreamStatusBeforePull))
+            .autostashConflict === true
         // Skip a no-op push after a pure fast-forward; only ahead count is read here.
         const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
           divergedProbeMode: 'fast'
@@ -67,12 +62,14 @@ export function createGitRemoteSync(
           await pushRuntimeGit(context, { pushTarget })
         }
       } catch (error) {
+        const { renderPullError } = await import('@/lib/source-control/remote/render-pull-error')
         toast.error(
           renderPullError(
             resolveRemoteOperationErrorMessage(error, {
               isSync: true,
               isSyncPushStage: inPushStage
-            })
+            }),
+            worktreeId
           )
         )
         throw inPushStage ? markSyncPushStageError(error) : error

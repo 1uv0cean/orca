@@ -103,7 +103,7 @@ export function CommitNotices({
           aria-live="polite"
           className="mt-1 text-[11px] text-destructive [overflow-wrap:anywhere]"
         >
-          {renderPullError(remoteActionError)}
+          {renderPullError(remoteActionError, worktreeId)}
         </p>
       ) : null}
       {createPrIntentNotice && (

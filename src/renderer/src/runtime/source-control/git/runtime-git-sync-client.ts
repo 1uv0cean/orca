@@ -2,7 +2,10 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../../../shared/git/remotes/git-fork-sync'
-import type { GitUpstreamDivergedProbeMode } from '../../../../../shared/git/remotes/git-upstream-status'
+import {
+  syncComparisonInconclusive,
+  type GitUpstreamDivergedProbeMode
+} from '../../../../../shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   GitUpstreamStatus,
@@ -145,8 +148,12 @@ export async function syncRuntimeGitForkDefaultBranch(
 export async function pullRuntimeGit(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget,
-  afterFetch?: boolean
+  syncPreflight?: GitUpstreamStatus
 ): Promise<GitPullResult> {
+  if (syncPreflight && syncComparisonInconclusive(syncPreflight)) {
+    throw new Error('Sync stopped. Review the diverged branches before pushing.')
+  }
+  const afterFetch = Boolean(syncPreflight)
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
     return window.api.git.pull({

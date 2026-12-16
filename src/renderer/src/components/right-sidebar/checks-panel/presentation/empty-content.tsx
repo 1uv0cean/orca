@@ -263,7 +263,7 @@ export function ChecksPanelEmptyContent({
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           {reviewShowPullBranch && !refreshFailure
-            ? renderPullError(emptyStateCopy.description, mergeCommand)
+            ? renderPullError(emptyStateCopy.description, activeWorktreeId, mergeCommand)
             : emptyStateCopy.description}
         </div>
         {!refreshFailure && reviewState.detail ? (
@@ -347,7 +347,7 @@ export function ChecksPanelEmptyContent({
               onForcePush={model.handleForcePushBranch}
             />
             {reviewShowPullBranch && !refreshFailure && (
-              <CopyMergeCommandButton command={mergeCommand} />
+              <CopyMergeCommandButton command={mergeCommand} worktreeId={activeWorktreeId} />
             )}
             {reviewShowOpenReview && reviewState.openReviewUrl ? (
               <Button

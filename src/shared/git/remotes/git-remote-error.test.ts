@@ -420,6 +420,13 @@ describe('formatSubmodulePushFailureDetail', () => {
 })
 
 describe('isNoUpstreamError', () => {
+  it('recognizes the peeled upstream when a tracking branch has disappeared', () => {
+    const diagnostic =
+      "ambiguous argument 'HEAD@{u}^{commit}': unknown revision or path not in the working tree."
+    expect(isNoUpstreamError(new Error(`fatal: ${diagnostic}`))).toBe(true)
+    expect(isNoUpstreamError(new Error(diagnostic))).toBe(false)
+  })
+
   it('does not treat unrelated ambiguous refs as no upstream', () => {
     const error = new Error(
       "fatal: ambiguous argument 'feature': unknown revision or path not in the working tree."
