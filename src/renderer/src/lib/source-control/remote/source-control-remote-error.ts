@@ -198,6 +198,24 @@ export function resolveRemoteOperationErrorMessage(
         ? 'fastForward'
         : 'pull'
 
+  if (
+    (pullLikeOperation === 'pull' || pullLikeOperation === 'sync') &&
+    !options?.publish &&
+    !options?.isPush &&
+    !options?.isForcePush &&
+    !options?.isFetch &&
+    !options?.isSyncPushStage &&
+    /^fatal: Not possible to fast-forward\b/i.test(message)
+  ) {
+    return operationFailedWithDetail(
+      pullLikeOperation,
+      translate(
+        'sourceControl.remoteError.pullFastForwardOnly',
+        'Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
+      )
+    )
+  }
+
   if (UNCONCLUDED_MERGE_ERROR_PATTERN.test(message)) {
     return unconcludedMergeMessage(pullLikeOperation)
   }
@@ -206,29 +224,17 @@ export function resolveRemoteOperationErrorMessage(
     return mergeConflictsMessage(pullLikeOperation)
   }
 
-  if (options?.publish) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'publish')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isSync) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'sync')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isForcePush) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'forcePush')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isPush) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'push')
+  const pushLikeOperation: PushLikeOperation | null = options?.publish
+    ? 'publish'
+    : options?.isSync
+      ? 'sync'
+      : options?.isForcePush
+        ? 'forcePush'
+        : options?.isPush
+          ? 'push'
+          : null
+  if (pushLikeOperation) {
+    const submoduleMessage = resolveSubmodulePushFailureMessage(message, pushLikeOperation)
     if (submoduleMessage) {
       return submoduleMessage
     }
@@ -318,23 +324,8 @@ export function resolveRemoteOperationErrorMessage(
     )
   }
 
-  if (options?.publish) {
-    // Unwrap publish git/IPC errors while preserving actionable fatal reasons.
-    return remoteAccessFailedMessage('publish', extractPublishFailureDetail(message))
-  }
-
-  if (options?.isSync) {
-    // Sync reports its own failure, retaining push detail extraction for auth/protected-branch guidance.
-    return remoteAccessFailedMessage('sync', extractPublishFailureDetail(message))
-  }
-
-  if (options?.isForcePush) {
-    return remoteAccessFailedMessage('forcePush', extractPublishFailureDetail(message))
-  }
-
-  if (options?.isPush) {
-    // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
-    return remoteAccessFailedMessage('push', extractPublishFailureDetail(message))
+  if (pushLikeOperation) {
+    return remoteAccessFailedMessage(pushLikeOperation, extractPublishFailureDetail(message))
   }
 
   const verbatimOperation: RemoteOperation | null = options?.isFetch

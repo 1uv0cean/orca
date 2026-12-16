@@ -286,7 +286,7 @@ export function localizedDivergedTwinsNextStep(
   return step === 'pull'
     ? translate(
         'sourceControl.remoteError.divergedTwinsPull',
-        '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+        '{{upstream}} has another version of your commit. Run git pull --no-rebase --no-ff in a terminal to keep both, or Force Push to keep yours.',
         { upstream }
       )
     : translate(

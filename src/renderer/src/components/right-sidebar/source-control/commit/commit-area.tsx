@@ -1,3 +1,4 @@
+import { MERGE_COMMAND, renderPullError } from '@/lib/source-control/remote/render-pull-error'
 import React, { useMemo } from 'react'
 import {
   ArrowDownUp,
@@ -58,7 +59,7 @@ export function CommitArea({
   commitFailureRecoveryPrompt,
   pushRecovery,
   remoteActionError,
-  divergedTwinsNotice,
+  divergedTwinsNotice: twinsNotice,
   createPrIntentNotice,
   isCommitting,
   isFixingCommitFailureWithAI,
@@ -136,6 +137,7 @@ export function CommitArea({
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
   })
+  const divergedTwinsNotice = remoteActionError?.includes(MERGE_COMMAND) ? null : twinsNotice
   const describedBy = [
     commitError ? 'commit-area-error' : null,
     pushRecovery ? 'commit-area-push-error' : null,
@@ -260,7 +262,7 @@ export function CommitArea({
           className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
         >
           <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">{divergedTwinsNotice}</span>
+          <span className="min-w-0">{renderPullError(divergedTwinsNotice)}</span>
         </p>
       ) : null}
       <CommitNotices

@@ -27019,7 +27019,7 @@
     "loadingReviewDetails": "レビューの詳細を読み込み中…",
     "diverged": {
       "title": "ブランチが分岐しています",
-      "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
+      "body": "{{upstream}} にはこのコミットの別バージョンがあります。両方を残すにはターミナルで git pull --no-rebase --no-ff を実行し、自分の版を残すにはフォースプッシュしてください。",
       "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
     },
     "pull": {
@@ -27350,7 +27350,8 @@
         "pull": "プルがブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。"
       },
       "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。",
-      "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、フォースプッシュして自分の版を残してください。",
+      "pullFastForwardOnly": "git pull が fast-forward のみに設定されています。マージするにはターミナルで git pull --no-rebase --no-ff を実行してください。",
+      "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。両方を残すにはターミナルで git pull --no-rebase --no-ff を実行し、自分の版を残すにはフォースプッシュしてください。",
       "divergedTwinsForcePush": "リベース後に {{upstream}} を更新するには、フォースプッシュしてください。"
     },
     "submodule": {

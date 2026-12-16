@@ -163,7 +163,8 @@ async function gitPullWithArgs(
 export async function gitPull(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  _afterFetch?: boolean
 ): Promise<GitPullResult> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
@@ -207,7 +208,8 @@ export async function gitFastForward(
 export async function gitFetch(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  _forSync?: boolean
 ): Promise<void> {
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()

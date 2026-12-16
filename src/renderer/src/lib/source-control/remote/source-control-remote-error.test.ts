@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
 
 describe('resolveRemoteOperationErrorMessage', () => {
+  it('offers a merge command only for a native Pull refusal, including the pull stage of Sync', () => {
+    const refusal = new Error(
+      "Error invoking remote method 'git:pull': Error: fatal: Not possible to fast-forward, aborting."
+    )
+    const command = 'git pull --no-rebase --no-ff'
+    expect(resolveRemoteOperationErrorMessage(refusal)).toContain(command)
+    expect(resolveRemoteOperationErrorMessage(refusal, { isSync: true })).toContain(command)
+    expect(resolveRemoteOperationErrorMessage(refusal, { isFastForward: true })).not.toContain(
+      command
+    )
+    expect(
+      resolveRemoteOperationErrorMessage(refusal, { isSync: true, isSyncPushStage: true })
+    ).not.toContain(command)
+  })
+
   it.each([
     [{}, 'error: cannot pull with rebase: You have unstaged changes.'],
     [{}, 'error: cannot pull with rebase: Your index contains uncommitted changes.'],

@@ -1,3 +1,7 @@
+import {
+  CopyMergeCommandButton,
+  renderPullError
+} from '@/lib/source-control/remote/render-pull-error'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import React from 'react'
 import { Button } from '@/components/ui/button'
@@ -56,13 +60,7 @@ export function ChecksPanelEmptyContent({
     handleLinkSuppressedPullRequest,
     handlePrBaseChange,
     handlePrTitleChange,
-    handlePublishBranch,
     handleRefresh,
-    handleSyncBranch,
-    handlePullBranch,
-    handleForcePushBranch,
-    isPullingBranch,
-    isForcePushingBranch,
     hardRefreshError,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
@@ -72,7 +70,6 @@ export function ChecksPanelEmptyContent({
     isGitHubReviewContext,
     isPublishingBranch,
     isRemoteOperationActive,
-    isSyncingBranch,
     linkedGitLabMR,
     linkedPR,
     linkedReviewNumber,
@@ -99,10 +96,6 @@ export function ChecksPanelEmptyContent({
     publishActionHasUncommittedChanges,
     publishActionRemoteStatus,
     setEmptyRefreshing,
-    setPrBaseQuery,
-    setPrBaseResults,
-    setPrBody,
-    setPrDraft,
     sourceControlAiActionsVisible,
     stackParentReview,
     suppressedGitHubPR
@@ -274,7 +267,11 @@ export function ChecksPanelEmptyContent({
           </div>
         )}
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          {reviewShowPullBranch && !refreshFailure
+            ? renderPullError(emptyStateCopy.description, false)
+            : emptyStateCopy.description}
+        </div>
         {!refreshFailure && reviewState.detail ? (
           <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
         ) : null}
@@ -301,15 +298,15 @@ export function ChecksPanelEmptyContent({
               title={prTitle}
               setTitle={handlePrTitleChange}
               body={prBody}
-              setBody={setPrBody}
+              setBody={model.setPrBody}
               draft={prDraft}
-              setDraft={setPrDraft}
+              setDraft={model.setPrDraft}
               stackedCreationSupported={prStackedCreationSupported}
               stackParentReview={stackParentReview}
               baseQuery={prBaseQuery}
-              setBaseQuery={setPrBaseQuery}
+              setBaseQuery={model.setPrBaseQuery}
               baseResults={prBaseResults}
-              setBaseResults={setPrBaseResults}
+              setBaseResults={model.setPrBaseResults}
               baseSearchPending={prBaseSearchPending}
               baseSearchError={prBaseSearchError}
               aiGenerationEnabled={sourceControlAiActionsVisible && prAiGenerationEnabled}
@@ -346,15 +343,16 @@ export function ChecksPanelEmptyContent({
               reviewShowPullBranch={reviewShowPullBranch}
               reviewShowForcePushBranch={reviewShowForcePushBranch}
               isPublishingBranch={isPublishingBranch}
-              isSyncingBranch={isSyncingBranch}
-              isPullingBranch={isPullingBranch}
-              isForcePushingBranch={isForcePushingBranch}
+              isSyncingBranch={model.isSyncingBranch}
+              isPullingBranch={model.isPullingBranch}
+              isForcePushingBranch={model.isForcePushingBranch}
               isRemoteOperationActive={isRemoteOperationActive}
-              onPublish={handlePublishBranch}
-              onSync={handleSyncBranch}
-              onPull={handlePullBranch}
-              onForcePush={handleForcePushBranch}
+              onPublish={model.handlePublishBranch}
+              onSync={model.handleSyncBranch}
+              onPull={model.handlePullBranch}
+              onForcePush={model.handleForcePushBranch}
             />
+            {reviewShowPullBranch && !refreshFailure && <CopyMergeCommandButton />}
             {reviewShowOpenReview && reviewState.openReviewUrl ? (
               <Button
                 size="xs"

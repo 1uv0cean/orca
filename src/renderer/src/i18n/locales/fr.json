@@ -27503,7 +27503,7 @@
     },
     "diverged": {
       "title": "La branche a divergé",
-      "body": "{{upstream}} contient une autre version de votre commit. Faites Pull pour fusionner les deux, ou Force Push pour garder la vôtre.",
+      "body": "{{upstream}} contient une autre version de votre commit. Exécutez git pull --no-rebase --no-ff dans un terminal pour conserver les deux, ou faites un Force Push pour garder la vôtre.",
       "afterRebase": "Faites Force Push pour mettre à jour {{upstream}} après le rebase."
     },
     "pull": {
@@ -27838,7 +27838,8 @@
         "pull": "Pull bloqué — déplacez, supprimez ou ajoutez d'abord les fichiers non suivis."
       },
       "authenticationFailed": "Échec de l'authentification. Vérifiez vos identifiants d'accès au dépôt distant.",
-      "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
+      "pullFastForwardOnly": "Votre git pull est configuré en fast-forward uniquement. Exécutez git pull --no-rebase --no-ff dans un terminal pour fusionner.",
+      "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Exécutez git pull --no-rebase --no-ff dans un terminal pour conserver les deux, ou faites un Force Push pour garder la vôtre.",
       "divergedTwinsForcePush": "Faites un Force Push pour mettre à jour {{upstream}} après le rebase."
     },
     "submodule": {
