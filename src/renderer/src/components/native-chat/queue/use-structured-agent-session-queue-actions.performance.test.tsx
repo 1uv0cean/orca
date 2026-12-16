@@ -14,12 +14,13 @@ import {
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 const ENVIRONMENT_ID = 'paired-host'
 const TARGET = { kind: 'environment', environmentId: ENVIRONMENT_ID } as const
-const HOSTS = {
+const HOSTS: Record<'preBatch' | 'batchOnly' | 'live', RuntimeCapability[]> = {
   preBatch: [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY],
   batchOnly: [
     AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
@@ -32,30 +33,32 @@ const HOSTS = {
   ]
 }
 
-let capabilities: string[] = []
+let capabilities: RuntimeCapability[] = []
 let statusReads = 0
-;(window as unknown as { api: unknown }).api = {
-  runtimeEnvironments: {
-    call: async ({ method }: { method: string }) => {
-      if (method !== 'status.get') {
-        throw new Error(`unexpected ${method}`)
+Object.assign(window, {
+  api: {
+    runtimeEnvironments: {
+      call: async ({ method }: { method: string }) => {
+        if (method !== 'status.get') {
+          throw new Error(`unexpected ${method}`)
+        }
+        statusReads += 1
+        const result: RuntimeStatus = {
+          runtimeId: 'runtime-1',
+          rendererGraphEpoch: 1,
+          graphStatus: 'ready',
+          authoritativeWindowId: 1,
+          liveTabCount: 1,
+          liveLeafCount: 1,
+          protocolVersion: RUNTIME_PROTOCOL_VERSION,
+          minCompatibleMobileVersion: RUNTIME_PROTOCOL_VERSION,
+          capabilities
+        }
+        return { id: 'status.get', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
       }
-      statusReads += 1
-      const result: RuntimeStatus = {
-        runtimeId: 'runtime-1',
-        rendererGraphEpoch: 1,
-        graphStatus: 'ready',
-        authoritativeWindowId: 1,
-        liveTabCount: 1,
-        liveLeafCount: 1,
-        protocolVersion: RUNTIME_PROTOCOL_VERSION,
-        minCompatibleMobileVersion: RUNTIME_PROTOCOL_VERSION,
-        capabilities: capabilities as RuntimeStatus['capabilities']
-      }
-      return { id: 'status.get', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
     }
   }
-}
+})
 
 const queued: AgentSessionQueuedMessage[] = [0, 1].map((position) => ({
   messageId: `queued-${position}`,
@@ -96,15 +99,24 @@ async function settle(): Promise<void> {
 function regainContact(): void {
   const ready = !useAppStore.getState().wslHostStatuses?.[ENVIRONMENT_ID]
   useAppStore.setState({
-    wslHostStatuses: ready ? { [ENVIRONMENT_ID]: { state: 'ready' } } : {}
-  } as never)
+    wslHostStatuses: ready
+      ? {
+          [ENVIRONMENT_ID]: {
+            environmentId: ENVIRONMENT_ID,
+            distro: 'Ubuntu',
+            state: 'ready',
+            detail: null
+          }
+        }
+      : {}
+  })
 }
 
 type Cache = 'fresh' | 'cold' | 'expired'
 
 async function prepare(host: keyof typeof HOSTS, cache: Cache): Promise<void> {
   clearRuntimeCompatibilityCache()
-  useAppStore.setState({ wslHostStatuses: {} } as never)
+  useAppStore.setState({ wslHostStatuses: {} })
   capabilities = HOSTS[host]
   if (cache !== 'cold') {
     // A warm cache as an open chat leaves it, then optionally aged past its TTL.

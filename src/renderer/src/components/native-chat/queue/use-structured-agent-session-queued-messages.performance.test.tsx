@@ -6,6 +6,7 @@ import type { QueuedMessageCard } from '../../../../../shared/agent-session/view
 import { resetStructuredAgentSessionSendsForTests } from '../session/structured/delivery/structured-agent-session-message-sender'
 import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
+import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type * as QueueBatchView from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 
 type QueueBatchModule = typeof QueueBatchView
@@ -20,43 +21,38 @@ vi.mock(
 
 // Counts what the batch offer reads from the cards it is given: their IDs and the payload map.
 const counts = { idReads: 0, payloads: 0 }
-const wrapped = new WeakMap<object, unknown>()
-function counted<T extends object>(value: T, make: () => T): T {
-  const known = wrapped.get(value)
-  if (known) {
-    return known as T
+const countedLists = new WeakMap<readonly QueuedMessageCard[], readonly QueuedMessageCard[]>()
+const countedItems = new WeakMap<QueuedMessageCard, QueuedMessageCard>()
+function countedCard(card: QueuedMessageCard): QueuedMessageCard {
+  let proxy = countedItems.get(card)
+  if (!proxy) {
+    proxy = new Proxy(card, {
+      get(target, field, receiver) {
+        if (field === 'messageId') {
+          counts.idReads += 1
+        }
+        return Reflect.get(target, field, receiver)
+      }
+    })
+    countedItems.set(card, proxy)
   }
-  const proxy = make()
-  wrapped.set(value, proxy)
   return proxy
 }
 function countedCards(cards: readonly QueuedMessageCard[]): readonly QueuedMessageCard[] {
-  return counted(
-    cards,
-    () =>
-      new Proxy(cards, {
-        get(target, key, receiver) {
-          if (key === 'map') {
-            counts.payloads += 1
-          }
-          const value = Reflect.get(target, key, receiver)
-          return typeof key === 'string' && /^\d+$/.test(key) && value
-            ? counted(
-                value as QueuedMessageCard,
-                () =>
-                  new Proxy(value as QueuedMessageCard, {
-                    get(card, field, cardReceiver) {
-                      if (field === 'messageId') {
-                        counts.idReads += 1
-                      }
-                      return Reflect.get(card, field, cardReceiver)
-                    }
-                  })
-              )
-            : value
+  let proxy = countedLists.get(cards)
+  if (!proxy) {
+    proxy = new Proxy(cards, {
+      get(target, key, receiver) {
+        if (key === 'map') {
+          counts.payloads += 1
         }
-      })
-  )
+        const card = typeof key === 'string' && /^\d+$/.test(key) ? target[Number(key)] : undefined
+        return card ? countedCard(card) : Reflect.get(target, key, receiver)
+      }
+    })
+    countedLists.set(cards, proxy)
+  }
+  return proxy
 }
 vi.mock(
   '../../../../../shared/agent-session/view/structured-agent-session-queue-batch',
@@ -126,12 +122,13 @@ it('builds no Send all payload while a Delete is pending, then sends the current
     const sent: unknown[] = []
     const write: NonNullable<ReturnType<Args['admit']>>['write'] = async (_method, _f, fields) => {
       sent.push(fields.batch)
-      return { kind: 'done', value: { clientMessageId: 'batch' } } as never
+      // A lost reply: the press went out, which is all this measures.
+      return { kind: 'not-done', notice: 'Could not confirm', failure: { kind: 'unconfirmed' } }
     }
     const admit: Args['admit'] = () => ({
       target: { kind: 'local' },
       write,
-      mutate: (async () => deleted.promise) as never
+      mutate: async () => deleted.promise
     })
     const first = queue(count, 'rev-1')
     const view = renderHook(useStructuredAgentSessionQueuedMessages, {
@@ -173,20 +170,20 @@ it('builds no Send all payload while a Delete is pending, then sends the current
 it('reads no queue IDs on a same-revision publication while a send is unconfirmed', () => {
   for (const count of [51, 510]) {
     let queueIdReads = 0
-    const messages = queue(count, 'rev-1').map((message) => {
+    const messages = queue(count, 'rev-1').map((message): AgentSessionQueuedMessage => {
       const { messageId, ...rest } = message
-      return Object.defineProperty(rest, 'messageId', {
-        enumerable: true,
-        get: () => {
+      return {
+        ...rest,
+        get messageId() {
           queueIdReads += 1
           return messageId
         }
-      }) as AgentSessionQueuedMessage
+      }
     })
     const lost: StructuredAgentSessionPendingSend = {
       clientMessageId: 'lost-reply',
       sessionId: 'session',
-      body: { blocks: [{ type: 'text', text: 'note' }] } as never,
+      body: structuredAgentSessionSendBody('note', []),
       previewUris: [],
       queuedAt: 0,
       phase: 'unconfirmed',
