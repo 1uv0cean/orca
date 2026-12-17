@@ -76,9 +76,11 @@ export function NativeChatHarnessSwitchedRow({
   const botScope = useContext(BotChatSwitchScopeContext)
   const origin = look.changedBy
   const today = useNowSnapshot(30_000, getNativeChatMessageDay, origin !== undefined)
-  // Dividers written before changes carried an origin keep naming agents only.
+  // Cross-agent dividers written before changes carried an origin keep naming agents only.
   const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
-    origin ? harnessSwitchModelLabel(agent, model, modelLabel) : structuredAgentLabel(agent)
+    origin || look.sameAgent
+      ? harnessSwitchModelLabel(agent, model, modelLabel)
+      : structuredAgentLabel(agent)
   const fromLabel = endpoint(look.fromAgent, look.fromModel, look.fromModelLabel)
   const toLabel = endpoint(look.toAgent, look.toModel, look.toModelLabel)
   const label = t(
@@ -142,7 +144,8 @@ export function NativeChatHarnessSwitchedRow({
             <TooltipContent
               side="top"
               collisionPadding={8}
-              className="max-w-[min(320px,calc(100%-16px))] break-words"
+              wrap="normal"
+              className="max-w-[min(320px,calc(100vw-16px))] break-words"
             >
               {tooltip.map((line) => (
                 <div key={line}>{line}</div>
