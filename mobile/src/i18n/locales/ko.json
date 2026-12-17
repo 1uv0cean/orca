@@ -1590,6 +1590,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+      "viaCli": "CLI에서",
       "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
       "currentAgent": "현재",
       "pillLabelWithModel": "다음 메시지에서 {{agent}}(으)로 전환됩니다, {{model}}",

@@ -4,6 +4,7 @@ import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-s
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionChangeSurface } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   MobileHarnessSwitchUnavailableReason,
   StructuredAgentSessionHostSupport
@@ -53,6 +54,8 @@ export type MobileStructuredHarnessSwitch = {
     fastMode?: string
     serviceTier?: string
     modelLabel?: string
+    /** Set when the bot's agent was changed outside this chat, e.g. 'cli'. */
+    changedVia?: AgentSessionChangeSurface
   } | null
   queuedSwitchAgent: string | null
   selectedAgent: string | null

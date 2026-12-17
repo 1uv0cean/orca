@@ -5172,6 +5172,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Switches to {{agent}} for your next message",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
       "currentAgent": "Current",
       "pillLabelWithModel": "Switches to {{agent}} for your next message, {{model}}",

@@ -1686,6 +1686,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
+      "viaCli": "через CLI",
       "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
       "currentAgent": "Текущий",
       "pillLabelWithModel": "Переключится на {{agent}} в следующем сообщении, {{model}}",

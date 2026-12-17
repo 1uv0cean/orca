@@ -1594,6 +1594,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Sonraki mesajınızda {{agent}} ajanına geçilecek",
+      "viaCli": "CLI ile",
       "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
       "currentAgent": "Mevcut",
       "pillLabelWithModel": "Bir sonraki mesajınızda {{agent}} ajanına geçilir, {{model}}",

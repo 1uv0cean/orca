@@ -16,23 +16,13 @@ import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
-import {
-  nativeChatNoticeLook,
-  type NativeChatNoticeLook
-} from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatNoticeLook } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { harnessSwitchModelLabel } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
   soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
   memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
-}
-
-/** The notice's look; a model-only switch reads as its text line until the phone names models. */
-export function mobileNoticeLook(
-  notice: NativeChatTextBlock,
-  cardId?: string
-): NativeChatNoticeLook {
-  const look = nativeChatNoticeLook(notice, cardId)
-  return look.kind === 'harness-switched' && look.sameAgent ? { kind: 'line', tone: null } : look
 }
 
 /** A system row with no notice block, e.g. a provider fallback row, read as one quiet line. */
@@ -118,4 +108,36 @@ export function noticeLineText(
   return failure && surface
     ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
+}
+
+/** A switch divider's words: older agent-only rows keep their sentence; newer rows name models, the CLI and when. */
+export function harnessSwitchedWords(
+  look: Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>,
+  t: Translate,
+  formatTime: (at: Date) => string
+): { legacy: boolean; line: string; time: string | null; accessibilityLabel: string } {
+  const origin = look.changedBy
+  const legacy = !origin && !look.sameAgent
+  const from = legacy
+    ? mobileTuiAgentLabel(look.fromAgent)
+    : harnessSwitchModelLabel(look.fromAgent, look.fromModel, look.fromModelLabel)
+  const to = legacy
+    ? mobileTuiAgentLabel(look.toAgent)
+    : harnessSwitchModelLabel(look.toAgent, look.toModel, look.toModelLabel)
+  const sentence = t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
+    from,
+    to
+  })
+  if (legacy) {
+    return { legacy, line: sentence, time: null, accessibilityLabel: sentence }
+  }
+  const viaCli = origin?.via === 'cli' ? t('chat.harnessSwitch.viaCli', 'via CLI') : null
+  const at = origin ? new Date(origin.at) : null
+  const time = at && !Number.isNaN(at.getTime()) ? formatTime(at) : null
+  return {
+    legacy,
+    line: [`${from} → ${to}`, viaCli].filter(Boolean).join(' · '),
+    time,
+    accessibilityLabel: [sentence, viaCli, time].filter(Boolean).join(' · ')
+  }
 }

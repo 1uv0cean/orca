@@ -1594,6 +1594,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
+      "viaCli": "über CLI",
       "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
       "currentAgent": "Aktuell",
       "pillLabelWithModel": "Wechselt bei der nächsten Nachricht zu {{agent}}, {{model}}",

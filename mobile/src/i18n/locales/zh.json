@@ -1590,6 +1590,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+      "viaCli": "通过 CLI",
       "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
       "currentAgent": "当前",
       "pillLabelWithModel": "下一条消息将切换至 {{agent}}，{{model}}",

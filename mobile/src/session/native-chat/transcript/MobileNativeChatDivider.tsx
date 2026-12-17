@@ -4,8 +4,15 @@ import { LoadingSpinner } from '../../../components/feedback/LoadingSpinner'
 import { spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionLabel } from './notices/native-chat-notice-copy'
+import { harnessSwitchedWords } from './notices/native-chat-notice-line-text'
+import { useSharedNowSnapshot } from '../../../hooks/use-now'
+import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
+import {
+  getNativeChatMessageDay,
+  getNativeChatMessageTimeFormatter
+} from '../../../../../src/shared/native-chat/transcript/messages/native-chat-message-time'
 import { chatRowType, TURN_LINE_HEIGHT } from './messages/mobile-native-chat-message-styles'
 import type { NativeChatNoticeLook } from '../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 
@@ -90,6 +97,39 @@ export function MobileNativeChatAutomaticSwitchDivider({
   return <MobileNativeChatDivider label={label} fontScale={fontScale} Icon={ArrowLeftRight} />
 }
 
+/** Where the chat switched agent or model: "Opus 4.7 → GPT-6.3 Astra · via CLI · 2:15 PM". */
+export function MobileNativeChatHarnessSwitchedDivider({
+  look,
+  fontScale
+}: {
+  look: Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>
+  fontScale: number
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(mobileNativeChatDividerStylesSheet)
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const today = useSharedNowSnapshot(30_000, getNativeChatMessageDay, look.changedBy !== undefined)
+  const formatter = getNativeChatMessageTimeFormatter(locale, today)
+  const words = harnessSwitchedWords(look, t, (at) => formatter.format(at, today.date))
+  if (words.legacy) {
+    return <MobileNativeChatDivider label={words.line} fontScale={fontScale} />
+  }
+  return (
+    <View
+      style={styles.divider}
+      accessibilityRole="text"
+      accessibilityLabel={words.accessibilityLabel}
+    >
+      <View style={styles.rule} />
+      <Text style={[styles.dividerLabel, chatRowType(fontScale), styles.wrapping]}>
+        {words.line}
+        {words.time ? <Text style={styles.time}> · {words.time}</Text> : null}
+      </Text>
+      <View style={styles.rule} />
+    </View>
+  )
+}
+
 export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => ({
   divider: {
     flexDirection: 'row',
@@ -104,5 +144,7 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => (
   },
   dividerLabel: {
     color: colors.textMuted
-  }
+  },
+  wrapping: { flexShrink: 1, textAlign: 'center' },
+  time: { fontVariant: ['tabular-nums'] }
 }))

@@ -1590,6 +1590,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "viaCli": "CLI 経由",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",
       "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
