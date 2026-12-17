@@ -1,4 +1,6 @@
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { hostQueuedCardId } from '../delivery/structured-agent-session-input-readiness'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RestartAccountSnapshot } from '../../../antigravity/agy-restart-selection'
@@ -95,9 +97,18 @@ export function createRetryWaves(
         released: releases.size ? Promise.all(releases) : undefined
       }
     },
-    retryAccount(id: string, messageId: string) {
+    retryAccount(
+      id: string,
+      message:
+        | string
+        | Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
+    ) {
       const ticket = pending.get(id)
-      return ticket?.admitted && ticket.retryId === messageId
+      const messageId = typeof message === 'string' ? message : message.clientMessageId
+      const queuedCardId = typeof message === 'string' ? undefined : hostQueuedCardId(message)
+      return ticket?.admitted &&
+        (ticket.retryId === messageId ||
+          (queuedCardId !== undefined && ticket.retryId === queuedCardId))
         ? (ticket.account ?? undefined)
         : undefined
     },

@@ -1,10 +1,23 @@
 import { resolveClaudeAcquisitionLaunch } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
-import { isLaunchAccountFenced } from '../providers/structured-agent-session-adapter-errors'
+import {
+  isLaunchAccountFenced,
+  launchAccountFencedError
+} from '../providers/structured-agent-session-adapter-errors'
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refusedBy } from './structured-agent-session-continuation-verdict'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { expect, it, vi } from 'vitest'
+import {
+  HOST_TEST_SESSION,
+  hostTestMessage
+} from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from '../host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRestartHarness } from './structured-agent-session-restart-harness.test-fixture'
 
 it('keeps the newer teardown without publishing a superseded failure', async () => {
@@ -415,4 +428,118 @@ it('does not fence a desktop-managed retry to its founding home without a live s
   await vi.waitFor(() => expect(attempts).toHaveLength(2))
   await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
   expect(fences).toEqual([undefined])
+})
+
+it('keeps the captured retry account fence when a restart-retry continuation is queued as a card', async () => {
+  const homeA: AgentSessionAccountHome = {
+    variable: 'CLAUDE_CONFIG_DIR',
+    path: '/private-fixture/claude-a'
+  }
+  const homeB: AgentSessionAccountHome = {
+    variable: 'CLAUDE_CONFIG_DIR',
+    path: '/private-fixture/claude-b'
+  }
+  let currentHome = homeA
+  let acquireAttempts = 0
+  let spawns = 0
+  let insertWaitingCardOnRetryAdmission: (() => Promise<void>) | undefined
+  const seenFences: (AgentSessionAccountHome | undefined)[] = []
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    recoveryCapsule: true,
+    hostDeps: {
+      launchAccountHome: async () => {
+        const insert = insertWaitingCardOnRetryAdmission
+        if (insert) {
+          insertWaitingCardOnRetryAdmission = undefined
+          await insert()
+        }
+        return currentHome
+      }
+    },
+    wrapAdapter: (scripted) => ({
+      ...scripted,
+      acquire: async (input) => {
+        acquireAttempts += 1
+        seenFences.push(input.accountFence)
+        if (acquireAttempts === 2) {
+          throw new Error('temporarily offline')
+        }
+        if (input.accountFence && !agentSessionAccountHomesEqual(currentHome, input.accountFence)) {
+          throw launchAccountFencedError()
+        }
+        spawns += 1
+        return scripted.acquire(input)
+      }
+    })
+  })
+  try {
+    const initial = rig.send('finish the task')
+    expect(await initial.result).toMatchObject({ ok: true })
+    await eventually(() =>
+      expect(rig.dispatch.mock.calls.some(([call]) => call.clientMessageId === initial.id)).toBe(
+        true
+      )
+    )
+    await rig.quitRestartHostProcess()
+    expect(await rig.restartOffers()).toHaveLength(1)
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await rig.host.restartResume.continueAfterRestart(undefined, 'launch', undefined, {
+      automatic: true
+    })
+    const done = rig.host.restartResume.startRetryResult(HOST_TEST_SESSION)
+    expect(done).toBeDefined()
+    expect(acquireAttempts).toBe(2)
+    expect(spawns).toBe(1)
+
+    // Place a waiting card ahead of Wave 1's send-admission while Wave 1 holds the session lane,
+    // so send-admission queues the restart-retry continuation as a card.
+    const session = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!
+    const earlierCardId = 'waiting-ahead-of-retry'
+    let cardId = ''
+    insertWaitingCardOnRetryAdmission = async () => {
+      await session.journal.queuedMessages.insert({
+        messageId: earlierCardId,
+        body: hostTestMessage('waiting ahead of retry'),
+        deliveryMode: 'queue'
+      })
+    }
+    const claim = session.journal.claimAutomaticSubmission.bind(session.journal)
+    vi.spyOn(session.journal, 'claimAutomaticSubmission').mockImplementationOnce(
+      async (...args) => {
+        const cards = await session.journal.queuedMessages.list()
+        const retryCard = cards.find((card) => card.messageId !== earlierCardId)
+        expect(retryCard).toBeDefined()
+        cardId = retryCard!.messageId
+        // Withdraw the earlier card and switch Claude accounts before automatic claim starts the retry card.
+        await session.journal.queuedMessages.withdraw([earlierCardId])
+        currentHome = homeB
+        return claim(...args)
+      }
+    )
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    await eventually(async () => {
+      expect(cardId).not.toBe('')
+    })
+    let handoffId = ''
+    await eventually(async () => {
+      const handoff = await rig.handoff(cardId)
+      expect(handoff).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: expect.objectContaining({ kind: 'accountSwitchInProgress' })
+      })
+      expect(handoff?.clientMessageId).not.toBe(cardId)
+      handoffId = handoff!.clientMessageId
+    })
+    expect(acquireAttempts).toBe(3)
+    expect(seenFences[2]).toEqual(homeA)
+    expect(spawns).toBe(1)
+    expect(rig.dispatch.mock.calls.some(([call]) => call.clientMessageId === handoffId)).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    await rig.dispose()
+  }
 })
