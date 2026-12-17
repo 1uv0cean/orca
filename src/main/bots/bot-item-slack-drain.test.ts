@@ -535,4 +535,46 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     expect(requests).toHaveLength(2)
     ;[drain, store].forEach((x) => x.dispose())
   })
+
+  it('retires leftover open intents with continue_in_orca on startup recovery when disabled', async () => {
+    const { path, store } = openDb({ slackIntentsEnabled: true })
+    const postedUid = addItem(store, 'Posted before crash', ORIGIN, 1000)
+    store.set(postedUid, { status: 'needs_you', comment: 'Ship now?' }, BOT, 1100)
+    const postedCycle = store.get(postedUid)!.questionEvent!
+    store.ackSlackIntent(postedUid, postedCycle, 1)
+    const unackedUid = addItem(store, 'In-flight before crash', ORIGIN, 1200)
+    store.set(unackedUid, { status: 'needs_you', comment: 'Also check this?' }, BOT, 1300)
+    const otherHostUid = addItem(store, 'Another host card', { ...ORIGIN, hostId: 'host-2' }, 1400)
+    store.set(otherHostUid, { status: 'needs_you', comment: 'Other host?' }, BOT, 1500)
+    store.dispose()
+
+    const reopened = BotItemsStore.open(path, { slackIntentsEnabled: false })
+    const { drain, requests } = makeDrain(() => reopened, { enabled: () => false })
+    await drain.startRecovery()
+    await flush()
+
+    expect(requests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          itemUid: postedUid,
+          cycle: postedCycle,
+          state: 'terminal',
+          reason: 'continue_in_orca'
+        }),
+        expect.objectContaining({
+          itemUid: unackedUid,
+          state: 'terminal',
+          reason: 'continue_in_orca'
+        })
+      ])
+    )
+    expect(requests).toHaveLength(2)
+    expect(reopened.slackIntentsDirtyPage('acct-1', 'host-1')).toEqual([])
+    expect(reopened.slackIntentsForItem(otherHostUid)[0]?.state).toBe('open')
+
+    await drain.startRecovery()
+    await flush()
+    expect(requests).toHaveLength(2)
+    ;[drain, reopened].forEach((x) => x.dispose())
+  })
 })
