@@ -309,7 +309,8 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session) {
       const ctx = await this.deps.failureTextContext(sessionId)
       await recordStructuredAgentSessionDeliveryFailure(
-        { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
+        session,
+        this.deps.conversationFence(sessionId),
         failure,
         ctx,
         clientMessageId

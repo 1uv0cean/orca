@@ -1,8 +1,10 @@
+import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
-  agentSessionAccountHomesEqual,
-  type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { createRetryWaves, identityOf } from './structured-agent-session-restart-retry-wave'
+  createRetryWaves,
+  identityOf,
+  type RestartStartRetry
+} from './structured-agent-session-restart-retry-wave'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionRestartAudience as Audience } from './structured-agent-session-restart-resume-set'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
@@ -24,23 +26,9 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
-const delays = [60_000, 180_000]
+export type { RestartStartRetry }
 
-export type RestartStartRetry = {
-  result: PromiseWithResolvers<boolean>
-  attempt: number
-  teardownId: string
-  identity: string
-  account?: AgentSessionAccountHome | null
-  retryId?: string
-  deferred?: boolean
-  admitted?: boolean
-  cancelled?: boolean
-  fence?: number
-  release?: () => void
-  withdraw?: () => Promise<void> | undefined
-  note?: () => Promise<void>
-}
+const delays = [60_000, 180_000]
 
 export function createRestartStartRetries(
   recordOf: (id: string) => AgentSessionRecord | null,
@@ -62,6 +50,7 @@ export function createRestartStartRetries(
     if (ticket.admitted) {
       return
     }
+    ticket.restartAccount = undefined
     ticket.result.resolve(false)
     pending.delete(id)
   }
@@ -71,6 +60,7 @@ export function createRestartStartRetries(
     return (
       !!record &&
       identityOf(record) === ticket.identity &&
+      ticket.restartAccount?.unchanged() !== false &&
       (ticket.fence === undefined || ticket.fence === record.lease.runtimeFence)
     )
   }
@@ -110,6 +100,7 @@ export function createRestartStartRetries(
     dispose() {
       disposed = true
       for (const ticket of pending.values()) {
+        ticket.restartAccount = undefined
         ticket.withdraw?.()
         ticket.result.resolve(true)
       }
@@ -125,7 +116,8 @@ export function createRestartStartRetries(
         result: Promise.withResolvers<boolean>(),
         attempt: 0,
         teardownId,
-        identity: identityOf(record)
+        identity: identityOf(record),
+        ...(record.provider === 'antigravity' ? { restartAccount: captureRestartAccount() } : {})
       }
       pending.set(sessionId, ticket)
       ticket.account = await account(sessionId)
@@ -239,7 +231,8 @@ export function createRestartStartRetries(
               },
               {
                 ...verdictTracker,
-                deferRefusedNote: () => !!ticket && retries.defer(marker.sessionId, ticket)
+                deferRefusedNote: () => !!ticket && retries.defer(marker.sessionId, ticket),
+                ...(ticket?.restartAccount ? { restartAccount: ticket.restartAccount } : {})
               }
             ),
             marker.sessionId,

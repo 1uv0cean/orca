@@ -1,6 +1,7 @@
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { RestartAccountSnapshot } from '../../../antigravity/agy-restart-selection'
 import {
   classifyDispatchRejection,
   mailRejectionRetry
@@ -8,7 +9,23 @@ import {
 import type { ContinuationSubmission } from './structured-agent-session-continuation-verdict'
 import type { RecoveryDismissal } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { RestartStartRetry } from './structured-agent-session-restart-start-retry'
+
+export type RestartStartRetry = {
+  result: PromiseWithResolvers<boolean>
+  attempt: number
+  teardownId: string
+  identity: string
+  account?: AgentSessionAccountHome | null
+  restartAccount?: RestartAccountSnapshot
+  retryId?: string
+  deferred?: boolean
+  admitted?: boolean
+  cancelled?: boolean
+  fence?: number
+  release?: () => void
+  withdraw?: () => Promise<void> | undefined
+  note?: () => Promise<void>
+}
 
 export function identityOf(record: AgentSessionRecord): string {
   return JSON.stringify([
@@ -17,8 +34,7 @@ export function identityOf(record: AgentSessionRecord): string {
     record.location,
     record.options,
     record.permissionMode,
-    record.sleptAt,
-    record.provider === 'antigravity' ? AGY_HOST_SELECTION.selectionRevision() : undefined
+    record.sleptAt
   ])
 }
 
@@ -60,7 +76,12 @@ export function createRetryWaves(
           continue
         }
         const release = ticket.withdraw()
-        const manual = { ...ticket, withdraw: undefined, attempt: exhausted }
+        const manual = {
+          ...ticket,
+          withdraw: undefined,
+          restartAccount: undefined,
+          attempt: exhausted
+        }
         if (release) {
           const early = Promise.withResolvers<void>()
           ticket.release = early.resolve
