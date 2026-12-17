@@ -132,19 +132,16 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     editCapable: editing.capable,
     transcriptShown: args.transcriptShown
   })
-  const { cards, pause } = mail
   const reordered = useStructuredAgentSessionQueuedReorder(
-    cards,
+    mail.cards,
     allCards,
     args.editTransport,
     capturePresentation
   )
   // Clear all takes every message the host holds, waiting agent mail included, as it did as cards.
-  const heldRef = useRef(allCards)
-  const queuedMessagesRef = useRef(queuedMessages)
+  const latestRef = useRef({ allCards, queuedMessages })
   useEffect(() => {
-    heldRef.current = allCards
-    queuedMessagesRef.current = queuedMessages
+    latestRef.current = { allCards, queuedMessages }
   }, [allCards, queuedMessages])
 
   // Kept with the chat tab: a view released mid-request returns still excluding what that request holds.
@@ -179,8 +176,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     (messageId: string, isCurrent: () => boolean) => ({
       sessionId,
       messageId,
-      cards: heldRef.current,
-      queuedMessages: queuedMessagesRef.current,
+      cards: latestRef.current.allCards,
+      queuedMessages: latestRef.current.queuedMessages,
       isCurrent,
       mutate: admit()?.mutate ?? null
     }),
@@ -243,7 +240,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   )
   const queuePending = inFlight.get(QUEUE_KEY) ?? null
   const sendAll = useStructuredAgentSessionQueueBatch(args, {
-    cards,
+    cards: mail.cards,
     reordered,
     editing: editingMessageId !== undefined,
     busy: !clearCapable || queuePending !== null,
@@ -257,7 +254,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    const messageIds = heldRef.current
+    const messageIds = latestRef.current.allCards
       .filter((card) => card.hold !== 'sending')
       .map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
@@ -308,7 +305,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     reorder: reordered.reorder,
     queueCapable: enabled,
     clearCapable,
-    pause,
+    pause: mail.pause,
     resume,
     clear,
     sendAll,

@@ -205,17 +205,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     agent
   })
+  const monitoring = transportState.backgroundTasks.isMonitoring
   const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
     // A running turn no longer blocks Send all; background monitoring alone still does.
-    batchCurrent:
-      readCurrent &&
-      !sending &&
-      !(transportState.backgroundTasks.isMonitoring && !transportState.turnId),
-    nextWhileMonitoring:
-      liveQueue && transportState.backgroundTasks.isMonitoring ? state.nextQueuedMessageId : null,
+    batchCurrent: readCurrent && !sending && !(monitoring && !transportState.turnId),
+    nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,
