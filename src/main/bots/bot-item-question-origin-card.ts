@@ -8,12 +8,26 @@ import {
   type CanonicalSlackExternalId
 } from './bot-item-slack-origin'
 
-// Kill switch for Slack item-question cards: flipping to false stops advertising `item.ask.card`
-// and suppresses new opens while still allowing authenticated retirement of existing cards.
-export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = true
+// Default off until the host opts in via Settings -> Experimental (`experimentalSlackQuestionCards`).
+export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
 
-export function botItemQuestionOriginEnabled(deps: { enabled?: boolean }): boolean {
-  return deps.enabled ?? BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+let readHostSlackQuestionCards: () => boolean = () => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+
+/** Binds the live host setting reader (`experimentalSlackQuestionCards`); defaults to off. */
+export function installBotItemSlackQuestionCardsReader(read: () => boolean): void {
+  readHostSlackQuestionCards = read
+}
+
+export function botItemSlackQuestionCardsEnabled(): boolean {
+  return readHostSlackQuestionCards()
+}
+
+export function botItemQuestionOriginEnabled(deps: {
+  enabled?: boolean | (() => boolean)
+}): boolean {
+  return typeof deps.enabled === 'function'
+    ? deps.enabled()
+    : (deps.enabled ?? botItemSlackQuestionCardsEnabled())
 }
 
 // `post-${postId}` must fit connector ref messageId's 128-char cap.

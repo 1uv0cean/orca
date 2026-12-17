@@ -22,7 +22,7 @@ import { botMailSession } from './bot-mail-chat'
 const ORIGIN_ACT_TIMEOUT_MS = 30_000
 
 export type BotItemOriginRuntimeDeps = {
-  enabled?: boolean
+  enabled?: boolean | (() => boolean)
   linkOfChat: (botId: string, chatId: string) => Promise<OriginThread | null>
   runningTurn: (thread: OriginThread) => number | null
   cloudFeatures: () => ReadonlySet<string> | null
@@ -43,6 +43,7 @@ export function runtimeBotItemQuestionOrigin(
   runtime: OrcaRuntimeService
 ): BotItemOriginRuntimeDeps {
   return {
+    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
       const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
@@ -84,6 +85,7 @@ export function runtimeBotItemQuestionOrigin(
 export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
   return new BotItemSlackDrain({
+    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
     existingStore: () => runtime.botItems.existingStore(false),
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,

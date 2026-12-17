@@ -23,7 +23,6 @@ import {
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE
 } from '../../shared/connector-cloud-features'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from '../bots/bot-item-question-origin-card'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
@@ -83,6 +82,8 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
+  /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
+  itemAskCard: boolean
 }
 
 /**
@@ -99,16 +100,17 @@ export function connectorHelloSaid(
   const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
+  const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
-    return { bots, paged: false, cut: false, triggers, hostKey }
+    return { bots, paged: false, cut: false, triggers, hostKey, itemAskCard }
   }
   if (cloudFeatures === null) {
-    return { bots: null, paged: false, cut: false, triggers, hostKey }
+    return { bots: null, paged: false, cut: false, triggers, hostKey, itemAskCard }
   }
   return cloudFeatures.has('bots.pages' satisfies ConnectorCloudFeature)
-    ? { bots, paged: true, cut: false, triggers, hostKey }
-    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey }
+    ? { bots, paged: true, cut: false, triggers, hostKey, itemAskCard }
+    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey, itemAskCard }
 }
 
 /** Says `said`, after staging a paged hello's bots: the cloud's answer, and whether it left any out. */
@@ -177,9 +179,7 @@ export function connectorHello(
     features: [
       ...FEATURES,
       ...(machine.prEvent ? ['prEvents'] : []),
-      ...(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED && machine.itemAnswer
-        ? [CONNECTOR_ITEM_ASK_CARD_FEATURE]
-        : [])
+      ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : [])
     ],
     sources: SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})

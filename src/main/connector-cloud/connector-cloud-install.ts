@@ -140,6 +140,23 @@ export function createConnectorCloud({
   const slackDrain = runtimeBotItemSlackDrain(runtime)
   runtime.botItems.slackDrain?.dispose()
   runtime.botItems.slackDrain = slackDrain
+  let slackCardsEnabled = store.getSettings().experimentalSlackQuestionCards === true
+  const stopSlackCardsWatch = store.onSettingsChanged?.((_updates, settings) => {
+    const next = settings.experimentalSlackQuestionCards === true
+    if (next !== slackCardsEnabled) {
+      slackCardsEnabled = next
+      if (!next) {
+        void slackDrain.onDisabled()
+      }
+    }
+  })
+  if (stopSlackCardsWatch) {
+    const disposeDrain = slackDrain.dispose
+    slackDrain.dispose = () => {
+      stopSlackCardsWatch()
+      disposeDrain()
+    }
+  }
   void slackDrain.startRecovery()
   return new ConnectorCloud({
     userDataPath,
@@ -237,6 +254,7 @@ export function createConnectorCloud({
       },
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
+      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()

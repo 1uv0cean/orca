@@ -157,8 +157,8 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     return { drain, clock, requests, notes }
   }
 
-  it('enables cards by default and redacts local paths across every modal field', () => {
-    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(true)
+  it('defaults cards off and redacts local paths across every modal field', () => {
+    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
     const q = {
       prompt: 'Edit /Users/alice/repo/config/prod.yaml?',
       recommended: 0,
@@ -481,42 +481,58 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[drain, d2, d3, store].forEach((x) => x.dispose())
   })
 
-  it('requires cloud item.ask.card before draining and suppresses new opens on downgrade while permitting retirement', async () => {
+  it('defaults off, enables live on toggle without retroactive spam, and retires open intents with continue_in_orca on disable', async () => {
     const { store } = openDb()
-    const uid = addItem(store, 'Gated activation')
-    store.set(uid, { status: 'needs_you', comment: 'Ready to ship?' }, BOT, 2000)
+    // Default OFF: asking an item creates zero intents.
+    const earlierUid = addItem(store, 'Asked while off', ORIGIN, 1500)
+    store.set(earlierUid, { status: 'needs_you', comment: 'Should stay in Orca?' }, BOT, 1600)
+    expect(store.slackIntentsDirty()).toEqual([])
 
+    // Toggle OFF -> ON: new ask creates an intent; older already-open item is not retroactively spammed.
     let cloudHasFeature = false
     let enabled = true
+    store.setSlackIntentsEnabled(true)
+    const uid = addItem(store, 'Gated activation', ORIGIN, 1900)
+    store.set(uid, { status: 'needs_you', comment: 'Ready to ship?' }, BOT, 2000)
+    expect(store.slackIntentsForItem(earlierUid)).toEqual([])
+
     const { drain, requests } = makeDrain(() => store, {
       enabled: () => enabled,
       cloudFeatures: () =>
         cloudHasFeature ? new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE]) : new Set()
     })
 
-    // Without cloud advertisement, default-on host sends nothing.
+    // Without cloud advertisement, opted-in host sends nothing.
     drain.nudge()
     await flush()
     expect(requests).toEqual([])
 
-    // Once both peers advertise item.ask.card, the open sync proceeds.
+    // Once both peers advertise item.ask.card and hello answers, the open sync proceeds immediately.
     cloudHasFeature = true
     drain.onHello()
     await flush()
     expect(requests).toHaveLength(1)
-    expect(requests[0]!.state).toBe('open')
+    expect(requests[0]).toMatchObject({ itemUid: uid, state: 'open' })
 
-    // On downgrade / off-switch, new opens are suppressed while authenticated retirement still runs.
+    // Toggle ON -> OFF: stops new intents and immediately retires currently open intents with continue_in_orca.
     enabled = false
+    store.setSlackIntentsEnabled(false)
+    await drain.onDisabled()
+    await flush()
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toMatchObject({
+      itemUid: uid,
+      state: 'terminal',
+      reason: 'continue_in_orca'
+    })
+    expect(store.slackIntentsDirty()).toEqual([])
+
     const uid2 = addItem(store, 'Suppressed open', ORIGIN, 2500)
     store.set(uid2, { status: 'needs_you', comment: 'Should not open?' }, BOT, 2600)
-    store.ownerComment(uid, 'Ship it', OWNER, [], 2700)
     drain.nudge()
     await flush()
-
+    expect(store.slackIntentsForItem(uid2)).toEqual([])
     expect(requests).toHaveLength(2)
-    expect(requests[1]).toMatchObject({ itemUid: uid, state: 'terminal', reason: 'answered' })
-    expect(requests.some((r) => r.itemUid === uid2)).toBe(false)
     ;[drain, store].forEach((x) => x.dispose())
   })
 })
