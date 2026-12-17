@@ -252,7 +252,8 @@ export function useMobileStructuredHarnessSwitch(
       hostKnown && { targetSelection: cur ? toWire(cur) : { agent: activeAgent } }),
     ...(cur && {
       pickedTargetSelection: toWire(cur),
-      ...(targetModelLabel && { targetModelLabel })
+      ...(targetModelLabel && { targetModelLabel }),
+      ...(cur.modelLabel && { pickedModelLabel: cur.modelLabel })
     }),
     unavailableReason: switchProvider && activeAgent ? null : unavailableReason,
     switchTo,

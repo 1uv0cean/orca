@@ -63,6 +63,8 @@ export type MobileStructuredHarnessSwitch = {
   targetSelection?: StructuredAgentSessionTargetSelection
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** Label the pick or host stage carried; unset when targetModelLabel is a fallback. */
+  pickedModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
   switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>

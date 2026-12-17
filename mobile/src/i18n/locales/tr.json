@@ -1593,7 +1593,7 @@
       "allowToolCallTitle": "Bu araç çağrısına izin verilsin mi?"
     },
     "harnessSwitch": {
-      "pendingNextTurn": "Sonraki mesajınızda {{agent}} ajanına geçilecek",
+      "pendingNextTurn": "Sonraki mesajınızda {{agent}} kullanılacak",
       "viaCli": "CLI ile",
       "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
       "currentAgent": "Mevcut",

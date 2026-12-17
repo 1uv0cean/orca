@@ -1685,7 +1685,7 @@
       "allowToolCallTitle": "Разрешить этот вызов инструмента?"
     },
     "harnessSwitch": {
-      "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
+      "pendingNextTurn": "Со следующего сообщения: {{agent}}",
       "viaCli": "через CLI",
       "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
       "currentAgent": "Текущий",

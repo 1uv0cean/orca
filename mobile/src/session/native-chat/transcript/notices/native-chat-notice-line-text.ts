@@ -124,20 +124,17 @@ export function harnessSwitchedWords(
   const to = legacy
     ? mobileTuiAgentLabel(look.toAgent)
     : harnessSwitchModelLabel(look.toAgent, look.toModel, look.toModelLabel)
-  const sentence = t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
-    from,
-    to
-  })
   if (legacy) {
+    const sentence = t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
+      from,
+      to
+    })
     return { legacy, line: sentence, time: null, accessibilityLabel: sentence }
   }
   const viaCli = origin?.via === 'cli' ? t('chat.harnessSwitch.viaCli', 'via CLI') : null
   const at = origin ? new Date(origin.at) : null
   const time = at && !Number.isNaN(at.getTime()) ? formatTime(at) : null
-  return {
-    legacy,
-    line: [`${from} → ${to}`, viaCli].filter(Boolean).join(' · '),
-    time,
-    accessibilityLabel: [sentence, viaCli, time].filter(Boolean).join(' · ')
-  }
+  const line = [`${from} → ${to}`, viaCli].filter(Boolean).join(' · ')
+  // Neutral parts only: the agent-switch sentence would misname a same-agent model change.
+  return { legacy, line, time, accessibilityLabel: [line, time].filter(Boolean).join(' · ') }
 }
