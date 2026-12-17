@@ -522,7 +522,8 @@ describe('bot launch settings apply on the next turn', () => {
       )
       const blk = msBody.kind === 'status' ? structuredAgentSessionStatusBlock(msBody) : null
       eq(blk?.harnessSwitch?.fromModelLabel, 'Opus 4.6')
-      eq(blk ? nativeChatNoticeLook(blk) : null, { kind: 'line', tone: null })
+      const look = blk ? nativeChatNoticeLook(blk) : null
+      eq(look?.kind === 'harness-switched' && look.sameAgent, true)
       await turn('no-dup', 't-3')
       eq((await statusRows(msPres)).length, 1)
 

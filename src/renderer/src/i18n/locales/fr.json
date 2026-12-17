@@ -23616,6 +23616,10 @@
         "compactionTokensAfter": "maintenant {{after}} jetons",
         "idleCompaction": "Contexte compacté pendant l’inactivité",
         "harnessSwitched": "Passé de {{from}} à {{to}}",
+        "changedFromCli": "Modifié depuis la ligne de commande · {{when}}",
+        "changedInSettings": "Modifié dans les paramètres · {{when}}",
+        "changedInChat": "Modifié dans ce chat · {{when}}",
+        "changedAt": "Modifié · {{when}}",
         "automaticSwitchMoved": "Basculé sur {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} n’est pas connecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
@@ -25079,6 +25083,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+        "viaCli": "via la CLI",
         "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
         "thisServer": "ce serveur",
         "updateHostToSwitchAgents": "Le changement d’agent nécessite une version plus récente sur {{host}}",
